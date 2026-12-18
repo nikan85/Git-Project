@@ -1,5 +1,7 @@
 package datastructures;
 
+import java.util.function.BiConsumer;
+
 public class BST<K extends Comparable<K>, V> {
 
     private static class Node<K, V> {
@@ -137,6 +139,21 @@ public class BST<K extends Comparable<K>, V> {
         inOrder(current.left);
         System.out.println(current.key);
         inOrder(current.right);
+    }
+
+    public void forEachInOrder(BiConsumer<K, V> action) {
+        inOrder(root, action);
+    }
+
+    private void inOrder(Node<K, V> current, BiConsumer<K, V> action) {
+
+        if (current == null) {
+            return;
+        }
+
+        inOrder(current.left, action);
+        action.accept(current.key, current.value);
+        inOrder(current.right, action);
     }
 
     public int size() {
