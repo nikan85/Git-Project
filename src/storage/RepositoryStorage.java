@@ -478,4 +478,140 @@ public class RepositoryStorage implements RepositoryStorageInterface {
             this.parentName = parentName;
         }
     }
+
+
+    public boolean workingFileExists(String relativePath) {
+        Path path = resolveWorkingPath(relativePath);
+        return fileManager.isFile(path);
+    }
+
+    public byte[] readWorkingFile(String relativePath) {
+        Path path = resolveWorkingPath(relativePath);
+        return fileManager.readBytes(path);
+    }
+
+    public void deleteWorkingFile(String relativePath) {
+        Path path = resolveWorkingPath(relativePath);
+        fileManager.deleteFile(path);
+    }
+
+    public void deleteStagedFile(String relativePath) {
+        Path path = resolveInside(
+                gitDirectory.resolve("staging/files"),
+                relativePath
+        );
+
+        fileManager.deleteFile(path);
+    }
+
+    public MyArrayList<String> getWorkingFiles(String relativePath) {
+
+        Path target = resolveWorkingPath(relativePath);
+
+        MyArrayList<String> result = new MyArrayList<>();
+
+        if (fileManager.isFile(target)) {
+            result.add(workingArea.relativize(target).toString().replace("\\", "/"));
+
+            return result;
+        }
+
+        if (!fileManager.isDirectory(target)) {
+            return result;
+        }
+
+        MyArrayList<Path> paths = fileManager.walkFiles(target);
+
+        for (int i = 0; i < paths.size(); i++) {
+
+            Path path = paths.get(i);
+
+            if (!fileManager.isFile(path)) continue;
+
+            String filePath = workingArea.relativize(path).toString().replace("\\", "/");
+
+            if (filePath.equals(".mygit") || filePath.startsWith(".mygit/")) {
+                continue;
+            }
+
+            result.add(filePath);
+        }
+
+        return result;
+    }
+
+    private Path resolveWorkingPath(String relativePath) {
+
+        if (relativePath == null || relativePath.trim().isEmpty()) {
+            throw new StorageException("Path cannot be empty.");
+        }
+
+        String normalized = relativePath.replace("\\", "/");
+
+        if (normalized.equals(".mygit") || normalized.startsWith(".mygit/")) {
+            throw new StorageException("Access to .mygit is not allowed.");
+        }
+
+        Path path = resolveInside(workingArea, normalized);
+
+        if (path.equals(gitDirectory)) {
+            throw new StorageException("Access to .mygit is not allowed.");
+        }
+
+        return path;
+    }
+
+
+    public void restoreWorkingArea(Commit currentCommit, Commit targetCommit) {
+        if (currentCommit != null) {
+
+            currentCommit.getFiles().forEachInOrder((path, file) -> {
+
+                Path workingFile = resolveInside(workingArea, path);
+
+                fileManager.deleteFile(workingFile);
+
+                deleteEmptyParentDirectories(workingFile.getParent());
+            });
+        }
+
+        if (targetCommit == null) return;
+
+        targetCommit.getFiles().forEachInOrder((path, trackedFile) -> {
+            String sourceCommitId;
+
+            if (trackedFile.hasSourceCommit()) {
+                sourceCommitId = trackedFile.getSourceCommitId();
+            } else {
+                sourceCommitId = targetCommit.getCommitId();
+            }
+
+            Path source = resolveInside(
+                    gitDirectory.resolve("commits").resolve(sourceCommitId).resolve("files"), path
+            );
+
+            Path destination = resolveInside(workingArea, path);
+
+            fileManager.copyFile(source, destination);
+        });
+    }
+
+    private void deleteEmptyParentDirectories(Path directory) {
+        Path current = directory;
+
+        while (current != null && !current.equals(workingArea)) {
+            try {
+                java.nio.file.Files.deleteIfExists(current);
+                current = current.getParent();
+
+            } catch (java.nio.file.DirectoryNotEmptyException e) {
+                break;
+
+            } catch (java.io.IOException e) {
+                throw new StorageException("Could not delete directory: " + current, e);
+            }
+        }
+    }
+
+
 }

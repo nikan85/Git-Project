@@ -112,4 +112,14 @@ public class FileManager {
             deleteFile(paths.get(i));
         }
     }
+
+
+    public byte[] readBytes(Path path) {
+        try {
+            return Files.readAllBytes(path);
+        } catch (IOException e) {
+            throw new StorageException("Could not read file: " + path, e);
+        }
+    }
+
 }

@@ -2,6 +2,7 @@ package service;
 
 import core.*;
 import datastructures.BranchTree;
+import datastructures.MyArrayList;
 
 public interface RepositoryStorageInterface {
     boolean isInitialized();
@@ -25,4 +26,19 @@ public interface RepositoryStorageInterface {
     MergeState loadMergeState();
 
     void clearStagingFiles();
+
+    void saveStagedFile(String relativePath);
+
+    void deleteStagedFile(String relativePath);
+
+    boolean workingFileExists(String relativePath);
+
+    byte[] readWorkingFile(String relativePath);
+
+    void deleteWorkingFile(String relativePath);
+
+    MyArrayList<String> getWorkingFiles(String relativePath);
+
+    void restoreWorkingArea(Commit currentCommit, Commit targetCommit);
+
 }
