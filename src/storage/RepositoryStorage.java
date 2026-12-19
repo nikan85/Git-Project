@@ -4,10 +4,11 @@ import core.*;
 import datastructures.BranchTree;
 import datastructures.MyArrayList;
 import exceptions.StorageException;
+import service.RepositoryStorageInterface;
 
 import java.nio.file.Path;
 
-public class RepositoryStorage {
+public class RepositoryStorage implements RepositoryStorageInterface {
 
     private final FileManager fileManager;
     private final Path workingArea;
@@ -100,8 +101,17 @@ public class RepositoryStorage {
                     .append(nullToEmpty(trackedFile.getSourceCommitId()))
                     .append("\n");
 
-            if(!trackedFile.hasSourceCommit()) {
-                Path source = resolveInside(workingArea, path);
+            if (!trackedFile.hasSourceCommit()) {
+
+                Path stagedSource = resolveInside(gitDirectory.resolve("staging/files"), path);
+                Path source;
+
+                if (fileManager.exists(stagedSource)) {
+                    source = stagedSource;
+                } else {
+                    source = resolveInside(workingArea, path);
+                }
+
                 Path destination = resolveInside(filesDirectory, path);
 
                 fileManager.copyFile(source, destination);
@@ -423,6 +433,18 @@ public class RepositoryStorage {
             repository.getStagingArea().stage(path, type, hash);
         }
     }
+
+
+    public void clearStagingFiles() {
+        Path stagingFiles = gitDirectory.resolve("staging/files");
+
+        if (fileManager.exists(stagingFiles)) {
+            fileManager.deleteDirectory(stagingFiles);
+        }
+
+        fileManager.createDirectories(stagingFiles);
+    }
+
 
 
 
