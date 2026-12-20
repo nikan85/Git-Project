@@ -41,4 +41,12 @@ public interface RepositoryStorageInterface {
 
     void restoreWorkingArea(Commit currentCommit, Commit targetCommit);
 
+    void saveMergeState(MergeState mergeState);
+
+    void clearMergeState();
+
+    byte[] readCommitFile(Commit commit, String relativePath);
+
+    void writeWorkingFile(String relativePath, byte[] content);
+
 }

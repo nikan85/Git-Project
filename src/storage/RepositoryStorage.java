@@ -614,4 +614,42 @@ public class RepositoryStorage implements RepositoryStorageInterface {
     }
 
 
+    public void clearMergeState() {
+        Path directory = gitDirectory.resolve("MERGE_STATE");
+
+        if (fileManager.exists(directory)) {
+            fileManager.deleteDirectory(directory);
+        }
+    }
+
+    public byte[] readCommitFile(Commit commit, String relativePath) {
+        TrackedFile trackedFile = commit.getFiles().get(relativePath);
+
+        if (trackedFile == null) {
+            return null;
+        }
+
+        String sourceCommitId;
+
+        if (trackedFile.hasSourceCommit()) {
+            sourceCommitId = trackedFile.getSourceCommitId();
+        } else {
+            sourceCommitId = commit.getCommitId();
+        }
+
+        Path filePath = resolveInside(
+                gitDirectory.resolve("commits")
+                        .resolve(sourceCommitId)
+                        .resolve("files"),
+                relativePath
+        );
+
+        return fileManager.readBytes(filePath);
+    }
+
+    public void writeWorkingFile(String relativePath, byte[] content) {
+        Path path = resolveWorkingPath(relativePath);
+
+        fileManager.writeBytes(path, content);
+    }
 }

@@ -122,4 +122,18 @@ public class FileManager {
         }
     }
 
+    public void writeBytes(Path path, byte[] content) {
+        try {
+            Path parent = path.getParent();
+
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+
+            Files.write(path, content);
+
+        } catch (IOException e) {
+            throw new StorageException("Could not write file: " + path, e);
+        }
+    }
 }
