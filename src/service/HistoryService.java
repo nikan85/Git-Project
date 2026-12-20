@@ -45,30 +45,58 @@ public class HistoryService {
                 currentId = commit.getParentHash();
             }
 
-        } else {
+        }
+        else {
             Branch currentBranch = repository.getBranches().getBranch(repository.getHeadBranch());
+
             if (currentBranch == null) {
                 return "No commits yet";
             }
 
-            appendBranchCommits(result, addedIds, currentBranch, -1);
+            String headId = currentBranch.getLatestCommitId();
 
-            String forkId = currentBranch.getForkCommitId();
+            if (headId != null
+                    && !currentBranch.hasCommit(headId)
+                    && !headId.equals(currentBranch.getForkCommitId())) {
 
-            Branch parent = repository.getBranches().getParentBranch(currentBranch.getName());
+                String currentId = headId;
 
-            while (parent != null && forkId != null) {
+                while (currentId != null) {
 
-                int index = findCommitIndex(parent, forkId);
-                if (index >= 0) {
-                    appendBranchCommits(result, addedIds, parent, index);
+                    Commit commit = repository.getCommit(currentId);
+
+                    if (commit == null) {
+                        throw new CommitNotFoundException(currentId);
+                    }
+
+                    appendCommit(result, commit);
+                    addedIds.add(currentId);
+
+                    currentId = commit.getParentHash();
                 }
 
-                forkId = parent.getForkCommitId();
+            } else {
+                appendBranchCommits(result, addedIds, currentBranch, -1);
 
-                parent = repository.getBranches().getParentBranch(parent.getName());
+                String forkId = currentBranch.getForkCommitId();
+
+                Branch parent = repository.getBranches().getParentBranch(currentBranch.getName());
+
+                while (parent != null && forkId != null) {
+
+                    int index = findCommitIndex(parent, forkId);
+
+                    if (index >= 0) {
+                        appendBranchCommits(result, addedIds, parent, index);
+                    }
+
+                    forkId = parent.getForkCommitId();
+
+                    parent = repository.getBranches().getParentBranch(parent.getName());
+                }
             }
         }
+
 
         if (result.length() == 0) {
             return "No commits yet";

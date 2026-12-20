@@ -49,4 +49,16 @@ public interface RepositoryStorageInterface {
 
     void writeWorkingFile(String relativePath, byte[] content);
 
+    RepositoryStorageInterface openAt(String path);
+
+    void copyRepositoryFrom(RepositoryStorageInterface source);
+
+    void copyCommitFrom(RepositoryStorageInterface source, String commitId);
+
+    void saveBranch(Branch branch, String parentName);
+
+    void savePullRequest(PullRequest pullRequest);
+
+    MyArrayList<PullRequest> loadPullRequests();
+
 }

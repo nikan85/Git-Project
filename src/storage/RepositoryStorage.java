@@ -7,6 +7,7 @@ import exceptions.StorageException;
 import service.RepositoryStorageInterface;
 
 import java.nio.file.Path;
+import java.nio.file.Paths;
 
 public class RepositoryStorage implements RepositoryStorageInterface {
 
@@ -121,6 +122,7 @@ public class RepositoryStorage implements RepositoryStorageInterface {
         fileManager.writeFile(commitDirectory.resolve("files.index"), index.toString());
     }
 
+
     public void saveBranches(BranchTree branches) {
 
         branches.forEachBranch(branch -> {
@@ -133,17 +135,22 @@ public class RepositoryStorage implements RepositoryStorageInterface {
 
             content.append(parentName).append("\n");
             content.append(nullToEmpty(branch.getForkCommitId())).append("\n");
+            content.append(nullToEmpty(branch.getHeadCommitId())).append("\n");
             content.append(branch.getCommits().size()).append("\n");
 
             for (int i = 0; i < branch.getCommits().size(); i++) {
                 content.append(branch.getCommits().get(i)).append("\n");
             }
 
-            Path branchFile = resolveInside(gitDirectory.resolve("refs/heads"), branch.getName());
+            Path branchFile = resolveInside(
+                    gitDirectory.resolve("refs/heads"),
+                    branch.getName()
+            );
 
             fileManager.writeFile(branchFile, content.toString());
         });
     }
+
 
     public void saveStaging(StagingArea stagingArea) {
 
@@ -312,7 +319,9 @@ public class RepositoryStorage implements RepositoryStorageInterface {
         }
     }
 
+
     private BranchTree loadBranches() {
+
         Path branchesDirectory = gitDirectory.resolve("refs/heads");
 
         BranchTree tree = new BranchTree();
@@ -321,9 +330,12 @@ public class RepositoryStorage implements RepositoryStorageInterface {
         MyArrayList<Path> paths = fileManager.walkFiles(branchesDirectory);
 
         for (int i = 0; i < paths.size(); i++) {
+
             Path path = paths.get(i);
 
-            if (!fileManager.isFile(path)) continue;
+            if (!fileManager.isFile(path)) {
+                continue;
+            }
 
             String branchName = branchesDirectory
                     .relativize(path)
@@ -335,18 +347,53 @@ public class RepositoryStorage implements RepositoryStorageInterface {
             String parentName = lines.length > 0 ? lines[0] : "";
             String forkCommitId = lines.length > 1 ? emptyToNull(lines[1]) : null;
 
-            int commitCount = lines.length > 2 ? Integer.parseInt(lines[2]) : 0;
+            int headIndex;
+            int countIndex;
 
-            Branch branch = new Branch(branchName, forkCommitId);
+            if (lines.length > 2 && isInteger(lines[2])) {
+
+                headIndex = -1;
+                countIndex = 2;
+
+            } else {
+
+                headIndex = 2;
+                countIndex = 3;
+            }
+
+            String headCommitId;
+
+            if (headIndex == -1) {
+                headCommitId = forkCommitId;
+            } else {
+                headCommitId = emptyToNull(lines[headIndex]);
+            }
+
+            int commitCount = lines.length > countIndex
+                    ? Integer.parseInt(lines[countIndex]) : 0;
+
+            Branch branch = new Branch(
+                    branchName,
+                    forkCommitId,
+                    headCommitId
+            );
 
             for (int j = 0; j < commitCount; j++) {
-                branch.addCommit(lines[j + 3]);
+
+                int commitIndex = countIndex + 1 + j;
+
+                if (commitIndex < lines.length) {
+                    branch.addCommit(lines[commitIndex]);
+                }
             }
+
+            branch.setHeadCommitId(headCommitId);
 
             records.add(new BranchRecord(branch, parentName));
         }
 
         for (int i = 0; i < records.size(); i++) {
+
             BranchRecord record = records.get(i);
 
             if (record.parentName.isEmpty()) {
@@ -358,12 +405,15 @@ public class RepositoryStorage implements RepositoryStorageInterface {
         int remaining = records.size() - tree.size();
 
         while (remaining > 0) {
+
             boolean added = false;
 
             for (int i = 0; i < records.size(); i++) {
+
                 BranchRecord record = records.get(i);
 
-                if (!tree.contains(record.branch.getName()) && tree.contains(record.parentName)) {
+                if (!tree.contains(record.branch.getName())
+                        && tree.contains(record.parentName)) {
 
                     tree.addBranch(record.parentName, record.branch);
 
@@ -379,6 +429,17 @@ public class RepositoryStorage implements RepositoryStorageInterface {
 
         return tree;
     }
+
+    private boolean isInteger(String value) {
+
+        try {
+            Integer.parseInt(value);
+            return true;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
 
     private void loadRefs(Repository repository) {
         repository.getBranches().forEachBranch(branch -> {
@@ -651,5 +712,133 @@ public class RepositoryStorage implements RepositoryStorageInterface {
         Path path = resolveWorkingPath(relativePath);
 
         fileManager.writeBytes(path, content);
+    }
+
+    @Override
+    public RepositoryStorageInterface openAt(String path) {
+        return new RepositoryStorage(Paths.get(path));
+    }
+
+
+    @Override
+    public void copyRepositoryFrom(RepositoryStorageInterface source) {
+
+        if (!(source instanceof RepositoryStorage)) {
+            throw new StorageException("Unsupported storage implementation.");
+        }
+
+        RepositoryStorage sourceStorage = (RepositoryStorage) source;
+
+        if (!sourceStorage.isInitialized()) {
+            throw new StorageException("Source repository is not initialized.");
+        }
+
+        copyDirectory(sourceStorage.gitDirectory, this.gitDirectory);
+    }
+
+
+    @Override
+    public void copyCommitFrom(RepositoryStorageInterface source, String commitId) {
+
+        if (!(source instanceof RepositoryStorage)) {
+            throw new StorageException("Unsupported storage implementation.");
+        }
+
+        RepositoryStorage sourceStorage = (RepositoryStorage) source;
+
+        Path sourceDirectory = sourceStorage.gitDirectory
+                .resolve("commits")
+                .resolve(commitId);
+
+        if (!sourceStorage.fileManager.isDirectory(sourceDirectory)) {
+            throw new StorageException("Commit not found: " + commitId);
+        }
+
+        Path destination = gitDirectory.resolve("commits").resolve(commitId);
+
+        copyDirectory(sourceDirectory, destination);
+    }
+
+
+    private void copyDirectory(Path source, Path destination) {
+
+        MyArrayList<Path> paths = fileManager.walkFiles(source);
+
+        for (int i = 0; i < paths.size(); i++) {
+
+            Path current = paths.get(i);
+            Path relative = source.relativize(current);
+            Path target = destination.resolve(relative);
+
+            if (fileManager.isDirectory(current)) {
+                fileManager.createDirectories(target);
+            } else {
+                fileManager.copyFile(current, target);
+            }
+        }
+    }
+
+
+    @Override
+    public void saveBranch(Branch branch, String parentName) {
+
+        StringBuilder content = new StringBuilder();
+
+        content.append(nullToEmpty(parentName)).append("\n");
+        content.append(nullToEmpty(branch.getForkCommitId())).append("\n");
+        content.append(nullToEmpty(branch.getHeadCommitId())).append("\n");
+        content.append(branch.getCommits().size()).append("\n");
+
+        for (int i = 0; i < branch.getCommits().size(); i++) {
+            content.append(branch.getCommits().get(i)).append("\n");
+        }
+
+        Path branchFile = resolveInside(
+                gitDirectory.resolve("refs/heads"),
+                branch.getName()
+        );
+
+        fileManager.writeFile(branchFile, content.toString());
+    }
+
+
+    @Override
+    public MyArrayList<PullRequest> loadPullRequests() {
+
+        MyArrayList<PullRequest> result = new MyArrayList<>();
+
+        Path directory = gitDirectory.resolve("pull-requests");
+
+        if (!fileManager.isDirectory(directory)) {
+            return result;
+        }
+
+        MyArrayList<Path> paths = fileManager.listFiles(directory);
+
+        for (int i = 0; i < paths.size(); i++) {
+
+            Path requestDirectory = paths.get(i);
+
+            if (!fileManager.isDirectory(requestDirectory)) {
+                continue;
+            }
+
+            int id = Integer.parseInt(requestDirectory.getFileName().toString());
+
+            String title = fileManager.readFile(requestDirectory.resolve("title"));
+            String source = fileManager.readFile(requestDirectory.resolve("sourceBranch"));
+            String target = fileManager.readFile(requestDirectory.resolve("targetBranch"));
+
+            PullRequest.Status status = PullRequest.Status.valueOf(
+                    fileManager.readFile(requestDirectory.resolve("status"))
+            );
+
+            PullRequest request = new PullRequest(id, title, source, target);
+            request.setStatus(status);
+
+            result.add(request);
+        }
+
+        return result;
     }
 }
