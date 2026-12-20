@@ -174,6 +174,16 @@ public class RepositoryStorage implements RepositoryStorageInterface {
         fileManager.copyFile(source, destination);
     }
 
+    @Override
+    public byte[] readStagedFile(String relativePath) {
+        Path path = resolveInside(
+                gitDirectory.resolve("staging/files"),
+                relativePath
+        );
+
+        return fileManager.readBytes(path);
+    }
+
     public Path getStagedFilePath(String relativePath) {
         return resolveInside(gitDirectory.resolve("staging/files"), relativePath);
     }

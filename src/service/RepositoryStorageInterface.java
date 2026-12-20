@@ -61,4 +61,6 @@ public interface RepositoryStorageInterface {
 
     MyArrayList<PullRequest> loadPullRequests();
 
+    byte[] readStagedFile(String relativePath);
+
 }

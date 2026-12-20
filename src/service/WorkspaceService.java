@@ -132,6 +132,195 @@ public class WorkspaceService {
         storage.saveStaging(staging);
     }
 
+    public String listFiles() {
+        Commit headCommit = getHeadCommit();
+        StagingArea staging = repository.getStagingArea();
+
+        MyArrayList<String> paths = new MyArrayList<>();
+
+        if (headCommit != null) {
+            headCommit.getFiles().forEachInOrder((path, file) ->
+                    paths.add(path)
+            );
+        }
+
+        staging.forEachEntry((path, entry) -> {
+            int index = findPathIndex(paths, path);
+
+            if (entry.getType() == StagingArea.ChangeType.DELETED) {
+                if (index >= 0) {
+                    paths.remove(index);
+                }
+            } else if (index < 0) {
+                paths.add(path);
+            }
+        });
+
+        if (paths.isEmpty()) {
+            return "No tracked files.";
+        }
+
+        StringBuilder result = new StringBuilder();
+
+        for (int i = 0; i < paths.size(); i++) {
+            result.append(paths.get(i)).append('\n');
+        }
+
+        return result.toString().trim();
+    }
+
+    public String status() {
+        Commit headCommit = getHeadCommit();
+        StagingArea staging = repository.getStagingArea();
+
+        MyArrayList<String> staged = new MyArrayList<>();
+        MyArrayList<String> modified = new MyArrayList<>();
+        MyArrayList<String> deleted = new MyArrayList<>();
+        MyArrayList<String> untracked = new MyArrayList<>();
+
+        staging.forEachEntry((path, entry) -> {
+            staged.add(entry.getType().name() + ": " + path);
+        });
+
+        MyArrayList<String> workingFiles = storage.getWorkingFiles(".");
+
+        for (int i = 0; i < workingFiles.size(); i++) {
+            String path = workingFiles.get(i);
+
+            StagingArea.StagedEntry entry = staging.get(path);
+
+            TrackedFile headFile = headCommit == null ? null : headCommit.getFiles().get(path);
+
+            if (entry == null && headFile == null) {
+                untracked.add(path);
+                continue;
+            }
+
+            if (entry != null && entry.getType() == StagingArea.ChangeType.DELETED) {
+                untracked.add(path);
+                continue;
+            }
+            String referenceHash;
+
+            if (entry != null) {
+                referenceHash = entry.getHash();
+            } else {
+                referenceHash = headFile.getHash();
+            }
+
+            String workingHash = hasher.hashBlob(storage.readWorkingFile(path));
+
+            if (!workingHash.equals(referenceHash)) {
+                modified.add(path);
+            }
+        }
+
+        if (headCommit != null) {
+            headCommit.getFiles().forEachInOrder((path, file) -> {
+                StagingArea.StagedEntry entry = staging.get(path);
+
+                if (entry != null && entry.getType() == StagingArea.ChangeType.DELETED) {
+                    return;
+                }
+
+                if (!storage.workingFileExists(path)) {
+                    deleted.add(path);
+                }
+            });
+        }
+
+        staging.forEachEntry((path, entry) -> {
+            if (entry.getType() != StagingArea.ChangeType.DELETED && !storage.workingFileExists(path) && !contains(deleted, path)) {
+
+                deleted.add(path);
+            }
+        });
+
+        StringBuilder result = new StringBuilder();
+
+        result.append("On branch ");
+
+        if (repository.isDetachedHead()) {
+            result.append(repository.getDetachedHeadCommitId());
+        } else {
+            result.append(repository.getHeadBranch());
+        }
+
+        result.append('\n');
+
+        appendSection(result, "Staged", staged);
+        appendSection(result, "Modified", modified);
+        appendSection(result, "Deleted", deleted);
+        appendSection(result, "Untracked", untracked);
+
+        if (staged.isEmpty()
+                && modified.isEmpty()
+                && deleted.isEmpty()
+                && untracked.isEmpty()) {
+
+            result.append("Working tree clean.\n");
+        }
+
+        return result.toString().trim();
+    }
+
+    public void restore(String path, boolean stagedOnly) {
+        if (path == null || path.trim().isEmpty()) {
+            throw new VcsException("Path cannot be empty.");
+        }
+
+        String filePath = normalizePath(path);
+
+        if (filePath.equals(".")) {
+            throw new VcsException("Restore requires a file path.");
+        }
+
+        StagingArea staging = repository.getStagingArea();
+
+        StagingArea.StagedEntry entry = staging.get(filePath);
+
+        if (stagedOnly) {
+            if (entry == null) {
+                throw new VcsException("File is not staged: " + filePath);
+            }
+
+            staging.remove(filePath);
+            storage.deleteStagedFile(filePath);
+            storage.saveStaging(staging);
+
+            return;
+        }
+
+        if (entry != null) {
+
+            if (entry.getType() == StagingArea.ChangeType.DELETED) {
+                if (storage.workingFileExists(filePath)) {
+                    storage.deleteWorkingFile(filePath);
+                }
+
+                return;
+            }
+
+            byte[] content = storage.readStagedFile(filePath);
+
+            storage.writeWorkingFile(filePath, content);
+
+            return;
+        }
+
+        Commit headCommit = getHeadCommit();
+
+        TrackedFile headFile = headCommit == null ? null : headCommit.getFiles().get(filePath);
+
+        if (headFile == null) {
+            throw new VcsException("File is not tracked: " + filePath);
+        }
+
+        byte[] content = storage.readCommitFile(headCommit, filePath);
+
+        storage.writeWorkingFile(filePath, content);
+    }
+
     private Commit getHeadCommit() {
         String commitId;
 
@@ -171,10 +360,34 @@ public class WorkspaceService {
     }
 
     private boolean matchesPath(String selectedPath, String filePath) {
-        if (selectedPath.equals(".")) {
-            return true;
-        }
-        return filePath.equals(selectedPath) || filePath.startsWith(selectedPath + "/");
+        return selectedPath.equals(".")
+                || filePath.equals(selectedPath)
+                || filePath.startsWith(selectedPath + "/");
     }
 
+    private int findPathIndex(MyArrayList<String> paths, String path) {
+        for (int i = 0; i < paths.size(); i++) {
+            if (paths.get(i).equals(path)) {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private boolean contains(MyArrayList<String> paths, String path) {
+        return findPathIndex(paths, path) >= 0;
+    }
+
+    private void appendSection(StringBuilder result, String title, MyArrayList<String> items) {
+        result.append(title).append(":\n");
+
+        if (items.isEmpty()) {
+            result.append("  (none)\n");
+        } else {
+            for (int i = 0; i < items.size(); i++) {
+                result.append("  ").append(items.get(i)).append('\n');
+            }
+        }
+    }
 }
