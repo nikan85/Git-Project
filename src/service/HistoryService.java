@@ -1,5 +1,6 @@
 package service;
 
+import algorithms.DiffEngine;
 import core.Branch;
 import core.Commit;
 import core.Repository;
@@ -9,18 +10,22 @@ import datastructures.MyLinkedList;
 import datastructures.MyPriorityQueue;
 import exceptions.CommitNotFoundException;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 
 public class HistoryService {
     private Repository repository;
+    private RepositoryStorageInterface storage;
+    private DiffEngine diffEngine;
 
-    private DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
-            .withZone(ZoneId.systemDefault());
+    private DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
 
-    public HistoryService(Repository repository) {
+    public HistoryService(Repository repository, RepositoryStorageInterface storage, DiffEngine diffEngine) {
         this.repository = repository;
+        this.storage = storage;
+        this.diffEngine = diffEngine;
     }
 
     public String log() {
@@ -188,17 +193,19 @@ public class HistoryService {
         result.append("Date: ").append(formatter.format(Instant.ofEpochMilli(commit.getTimestamp()))).append("\n");
         result.append("Message: ").append(commit.getMessage()).append("\n\n");
 
-        Commit parent = null;
+        Commit parent;
 
         if (commit.getParentHash() != null) {
             parent = repository.getCommit(commit.getParentHash());
+        } else {
+            parent = null;
         }
 
-        result.append("Changed files:\n");
+        result.append("Changes:\n");
 
         Commit finalParent = parent;
 
-        commit.getFiles().forEachInOrder((path, file) -> {
+        commit.getFiles().forEachInOrder((path, newFile) -> {
 
             TrackedFile oldFile = null;
 
@@ -207,22 +214,39 @@ public class HistoryService {
             }
 
             if (oldFile == null) {
+                result.append("\nAdded: ").append(path).append("\n");
 
-                result.append("  ADDED: ").append(path).append("\n");
+                byte[] newBytes = storage.readCommitFile(commit, path);
+                String newContent = new String(newBytes, StandardCharsets.UTF_8);
 
-            } else if (!oldFile.getHash().equals(file.getHash())) {
+                result.append(diffEngine.diff("", newContent));
 
-                result.append("  MODIFIED: ").append(path).append("\n");
+            } else if (!oldFile.getHash().equals(newFile.getHash())) {
+
+                result.append("\nModified: ").append(path).append("\n");
+
+                byte[] oldBytes = storage.readCommitFile(finalParent, path);
+                byte[] newBytes = storage.readCommitFile(commit, path);
+
+                String oldContent = new String(oldBytes, StandardCharsets.UTF_8);
+                String newContent = new String(newBytes, StandardCharsets.UTF_8);
+
+                result.append(diffEngine.diff(oldContent, newContent));
             }
         });
 
         if (parent != null) {
 
-            parent.getFiles().forEachInOrder((path, file) -> {
+            parent.getFiles().forEachInOrder((path, oldFile) -> {
 
                 if (!commit.getFiles().containsKey(path)) {
 
-                    result.append("  DELETED: ").append(path).append("\n");
+                    result.append("\nDeleted: ").append(path).append("\n");
+
+                    byte[] oldBytes = storage.readCommitFile(parent, path);
+                    String oldContent = new String(oldBytes, StandardCharsets.UTF_8);
+
+                    result.append(diffEngine.diff(oldContent, ""));
                 }
             });
         }

@@ -1,5 +1,6 @@
 package view;
 
+import algorithms.DiffEngine;
 import algorithms.Hasher;
 import datastructures.MyArrayList;
 import exceptions.VcsException;
@@ -156,6 +157,30 @@ public class CLI {
                 consoleView.print(historyService.search(keyword));
                 break;
 
+            case "diff":
+                ensureRepositoryReady();
+
+                boolean stagedOnly = false;
+                String diffPath = null;
+                if (parts.size() == 3) {
+                    if (parts.get(2).equals("--staged")) {
+                        stagedOnly = true;
+                    } else {
+                        diffPath = parts.get(2);
+                    }
+                } else if (parts.size() == 4) {
+                    if (!parts.get(2).equals("--staged")) {
+                        throw new VcsException("Usage: git diff [--staged] [path]");
+                    }
+                    stagedOnly = true;
+                    diffPath = parts.get(3);
+
+                } else if (parts.size() > 4) {
+                    throw new VcsException("Usage: git diff [--staged] [path]");
+                }
+                consoleView.print(workspaceService.diff(stagedOnly, diffPath));
+                break;
+
             default:
                 throw new VcsException("Unknown git command: " + gitCommand);
         }
@@ -173,7 +198,7 @@ public class CLI {
 
         branchService = new BranchService(repository, storage, hasher);
 
-        historyService = new HistoryService(repository);
+        historyService = new HistoryService(repository, storage, new DiffEngine());
     }
     private MyArrayList<String> parseCommand(String input) {
 

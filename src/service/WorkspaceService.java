@@ -1,5 +1,6 @@
 package service;
 
+import algorithms.DiffEngine;
 import algorithms.Hasher;
 import core.*;
 import datastructures.MyArrayList;
@@ -7,11 +8,15 @@ import exceptions.BranchNotFoundException;
 import exceptions.CommitNotFoundException;
 import exceptions.VcsException;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+
 public class WorkspaceService {
 
     private Repository repository;
     private RepositoryStorageInterface storage;
     private Hasher hasher;
+    private DiffEngine diffEngine = new DiffEngine();
 
     public WorkspaceService(Repository repository, RepositoryStorageInterface storage, Hasher hasher) {
         this.repository = repository;
@@ -319,6 +324,116 @@ public class WorkspaceService {
         byte[] content = storage.readCommitFile(headCommit, filePath);
 
         storage.writeWorkingFile(filePath, content);
+    }
+
+    public String diff(boolean stagedOnly, String path) {
+
+        Commit headCommit = getHeadCommit();
+        StagingArea staging = repository.getStagingArea();
+
+        String selectedPath = path == null ? "." : normalizePath(path);
+
+        MyArrayList<String> paths = new MyArrayList<>();
+
+        if (!stagedOnly) {
+            MyArrayList<String> workingFiles = storage.getWorkingFiles(selectedPath);
+
+            for (int i = 0; i < workingFiles.size(); i++) {
+                String filePath = workingFiles.get(i);
+
+                if (!contains(paths, filePath)) {
+                    paths.add(filePath);
+                }
+            }
+        }
+        staging.forEachEntry((filePath, entry) -> {
+            if (matchesPath(selectedPath, filePath) && !contains(paths, filePath)) {
+                paths.add(filePath);
+            }
+        });
+
+        if (headCommit != null) {
+            headCommit.getFiles().forEachInOrder((filePath, file) -> {
+                if (matchesPath(selectedPath, filePath) && !contains(paths, filePath)) {
+                    paths.add(filePath);
+                }
+            });
+        }
+
+        StringBuilder result = new StringBuilder();
+
+        for (int i = 0; i < paths.size(); i++) {
+
+            String filePath = paths.get(i);
+
+            StagingArea.StagedEntry entry = staging.get(filePath);
+            TrackedFile headFile = headCommit == null ? null : headCommit.getFiles().get(filePath);
+
+            byte[] oldBytes;
+            byte[] newBytes;
+            boolean oldExists;
+            boolean newExists;
+
+            if (stagedOnly) {
+                oldExists = headFile != null;
+
+                oldBytes = oldExists ? storage.readCommitFile(headCommit, filePath) : new byte[0];
+
+                newExists = entry == null ? oldExists : entry.getType() != StagingArea.ChangeType.DELETED;
+
+                if (entry == null) {
+                    newBytes = oldBytes;
+                } else if (newExists) {
+                    newBytes = storage.readStagedFile(filePath);
+                } else {
+                    newBytes = new byte[0];
+                }
+
+            } else {
+
+                if (entry != null) {
+                    oldExists = entry.getType() != StagingArea.ChangeType.DELETED;
+
+                    oldBytes = oldExists ? storage.readStagedFile(filePath) : new byte[0];
+
+                } else {
+                    oldExists = headFile != null;
+
+                    oldBytes = oldExists ? storage.readCommitFile(headCommit, filePath) : new byte[0];
+                }
+
+                newExists = storage.workingFileExists(filePath);
+
+                newBytes = newExists ? storage.readWorkingFile(filePath) : new byte[0];
+            }
+
+            if (oldExists == newExists && (!oldExists || Arrays.equals(oldBytes, newBytes))) {
+                continue;
+            }
+
+            String changeType;
+
+            if (!oldExists) {
+                changeType = "ADDED";
+            } else if (!newExists) {
+                changeType = "DELETED";
+            } else {
+                changeType = "MODIFIED";
+            }
+
+            result.append(changeType).append(": ").append(filePath).append("\n");
+
+            String oldContent = new String(oldBytes, StandardCharsets.UTF_8);
+            String newContent = new String(newBytes, StandardCharsets.UTF_8);
+
+            result.append(diffEngine.diff(oldContent, newContent)).append("\n\n");
+        }
+
+        if (result.length() == 0) {
+            return "No differences found.";
+        }
+
+        return result.toString().trim();
     }
 
     private Commit getHeadCommit() {

@@ -53,6 +53,10 @@ public class ConsoleView {
                   log
                   show <commit-id>
                   search <keyword>
+                  
+                Diff:
+                  diff [path]
+                  diff --staged [path]
 
                 General:
                   help

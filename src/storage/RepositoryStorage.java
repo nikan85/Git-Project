@@ -133,7 +133,7 @@ public class RepositoryStorage implements RepositoryStorageInterface {
 
             StringBuilder content = new StringBuilder();
 
-            content.append(parentName).append("\n");
+            content.append(parentName == null ? "" : parentName).append("\n");
             content.append(nullToEmpty(branch.getForkCommitId())).append("\n");
             content.append(nullToEmpty(branch.getHeadCommitId())).append("\n");
             content.append(branch.getCommits().size()).append("\n");
@@ -355,6 +355,11 @@ public class RepositoryStorage implements RepositoryStorageInterface {
             String[] lines = fileManager.readFile(path).split("\n", -1);
 
             String parentName = lines.length > 0 ? lines[0] : "";
+
+            if (parentName.equals("null")) {
+                parentName = "";
+            }
+
             String forkCommitId = lines.length > 1 ? emptyToNull(lines[1]) : null;
 
             int headIndex;
