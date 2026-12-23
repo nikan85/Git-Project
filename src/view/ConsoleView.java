@@ -1,0 +1,66 @@
+package view;
+
+import java.util.Scanner;
+
+public class ConsoleView {
+
+    private final Scanner scanner;
+
+    public ConsoleView() {
+        scanner = new Scanner(System.in);
+    }
+
+    public String readCommand() {
+        System.out.println("mygit> ");
+        return scanner.nextLine().trim();
+    }
+
+    public void print(String message) {
+        System.out.println(message);
+    }
+
+    public void printError(String message) {
+        System.out.println("Error: " + message);
+    }
+
+    public void showWelcome() {
+        System.out.println("Welcome to MyGit!");
+        System.out.println("Type 'help' to see available commands.");
+        System.out.println("Type 'exit' to quit.");
+    }
+
+    public void showHelp() {
+        System.out.println("""
+                Available commands:
+
+                Repository:
+                  init
+                  register <name> <email>
+
+                Workspace:
+                  add <path>
+                  remove <path>
+
+                Commit:
+                  commit -m "message"
+
+                Branch:
+                  branch
+                  branch <name>
+                  checkout <branch-or-commit>
+
+                History:
+                  log
+                  show <commit-id>
+                  search <keyword>
+
+                General:
+                  help
+                  exit
+                """);
+    }
+
+    public void close() {
+        scanner.close();
+    }
+}
