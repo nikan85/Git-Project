@@ -2,6 +2,7 @@ package view;
 
 import algorithms.DiffEngine;
 import algorithms.Hasher;
+import core.Commit;
 import datastructures.MyArrayList;
 import exceptions.VcsException;
 import service.*;
@@ -110,7 +111,8 @@ public class CLI {
                 }
 
                 ensureRepositoryReady();
-                commitService.commit(parts.get(3));
+                Commit newCommit = commitService.commit(parts.get(3));
+                historyService.indexCommit(newCommit);
                 consoleView.print("Commit created successfully.");
                 break;
 
@@ -121,7 +123,9 @@ public class CLI {
                     consoleView.print(branchService.listBranches());
                 } else if (parts.size() == 3) {
                     branchService.createBranch(parts.get(2));
+                    historyService.indexBranch(repositoryService.getRepository().getBranches().getBranch(parts.get(2)));
                     consoleView.print("Branch created successfully.");
+
                 } else {
                     throw new VcsException("Usage: git branch [branch-name]");
                 }
@@ -148,13 +152,16 @@ public class CLI {
 
             case "search":
                 if (parts.size() < 3) {
-                    throw new VcsException("Usage: git search \"keyword\"");
+                    throw new VcsException("Usage: git search \"keyword\" OR git search --prefix \"prefix\"");
                 }
-
                 ensureRepositoryReady();
 
-                String keyword = joinParts(parts, 2);
-                consoleView.print(historyService.search(keyword));
+                if (parts.size() == 4 && parts.get(2).equals("--prefix")) {
+                    consoleView.print(historyService.searchPrefix(parts.get(3)));
+                } else {
+                    String keyword = joinParts(parts, 2);
+                    consoleView.print(historyService.search(keyword));
+                }
                 break;
 
             case "diff":

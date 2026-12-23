@@ -53,6 +53,7 @@ public class ConsoleView {
                   log
                   show <commit-id>
                   search <keyword>
+                  search --prefix <prefix>
                   
                 Diff:
                   diff [path]

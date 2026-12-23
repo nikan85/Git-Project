@@ -8,6 +8,7 @@ import core.TrackedFile;
 import datastructures.MyArrayList;
 import datastructures.MyLinkedList;
 import datastructures.MyPriorityQueue;
+import datastructures.MyTrie;
 import exceptions.CommitNotFoundException;
 
 import java.nio.charset.StandardCharsets;
@@ -18,7 +19,10 @@ import java.time.format.DateTimeFormatter;
 public class HistoryService {
     private Repository repository;
     private RepositoryStorageInterface storage;
+
     private DiffEngine diffEngine;
+    private MyTrie commitTrie;
+    private MyTrie branchTrie;
 
     private DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
 
@@ -26,6 +30,9 @@ public class HistoryService {
         this.repository = repository;
         this.storage = storage;
         this.diffEngine = diffEngine;
+        commitTrie = new MyTrie();
+        branchTrie = new MyTrie();
+        buildIndexes();
     }
 
     public String log() {
@@ -338,5 +345,123 @@ public class HistoryService {
 
         return count;
     }
+
+
+    private void buildIndexes() {
+        repository.getCommits().forEachInOrder((id, commit) -> {
+            indexCommit(commit);
+        });
+
+        repository.getBranches().forEachBranch(branch -> {
+            indexBranch(branch);
+        });
+    }
+
+    public void indexCommit(Commit commit) {
+        if (commit == null) return;
+
+        String[] words = commit.getMessage().split("[^\\p{L}\\p{N}_-]+");
+
+        for (String word : words) {
+            if (!word.isEmpty()) {
+                commitTrie.insert(word, commit.getCommitId());
+            }
+        }
+    }
+
+    public void indexBranch(Branch branch) {
+        if (branch == null) return;
+
+        branchTrie.insert(branch.getName(), branch.getName());
+    }
+
+
+    private static class PrefixSearchResult implements Comparable<PrefixSearchResult> {
+
+        private Commit commit;
+
+        public PrefixSearchResult(Commit commit) {
+            this.commit = commit;
+        }
+
+        @Override
+        public int compareTo(PrefixSearchResult other) {
+
+            int result = Long.compare(commit.getTimestamp(), other.commit.getTimestamp());
+
+            if (result != 0) return result;
+
+            return commit.getCommitId().compareTo(other.commit.getCommitId());
+        }
+    }
+
+
+    public String searchPrefix(String prefix) {
+
+        if (prefix == null || prefix.trim().isEmpty()) {
+            return "Search prefix cannot be empty.";
+        }
+
+        prefix = prefix.trim().toLowerCase();
+
+        MyArrayList<String> matchingBranches = branchTrie.searchPrefix(prefix);
+        MyArrayList<String> matchingCommitIds = commitTrie.searchPrefix(prefix);
+        MyPriorityQueue<PrefixSearchResult> results = new MyPriorityQueue<>(MyPriorityQueue.Order.MAX);
+
+        for (int i = 0; i < matchingCommitIds.size(); i++) {
+
+            String commitId = matchingCommitIds.get(i);
+            Commit commit = repository.getCommit(commitId);
+
+            if (commit != null) {
+                results.add(new PrefixSearchResult(commit));
+            }
+        }
+
+        StringBuilder output = new StringBuilder();
+
+        output.append("Prefix search: ")
+                .append(prefix)
+                .append("\n\n");
+
+        output.append("Matching branches:\n");
+
+        if (matchingBranches.isEmpty()) {
+            output.append("  No matching branches.\n");
+        } else {
+            for (int i = 0; i < matchingBranches.size(); i++) {
+                output.append("  ")
+                        .append(matchingBranches.get(i))
+                        .append("\n");
+            }
+        }
+
+        output.append("\nMatching commits:\n");
+
+        if (results.isEmpty()) {
+            output.append("  No matching commits.\n");
+        } else {
+
+            while (!results.isEmpty()) {
+
+                PrefixSearchResult item = results.removeFirst();
+
+                output.append("  Commit: ")
+                        .append(item.commit.getCommitId())
+                        .append("\n");
+
+                output.append("  Message: ")
+                        .append(item.commit.getMessage())
+                        .append("\n");
+
+                output.append("----------------------------------------\n");
+            }
+        }
+
+        return output.toString();
+    }
+
+
+
 }
 
