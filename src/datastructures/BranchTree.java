@@ -1,3 +1,4 @@
+
 package datastructures;
 
 import core.Branch;
@@ -65,12 +66,7 @@ public class BranchTree {
 
     public Branch getBranch(String branchName) {
         Node node = findNode(root, branchName);
-
-        if (node == null) {
-            return null;
-        }
-
-        return node.branch;
+        return node == null ? null : node.branch;
     }
 
     private Node findNode(Node current, String branchName) {
@@ -98,11 +94,7 @@ public class BranchTree {
     }
 
     public Branch getRootBranch() {
-        if (root == null) {
-            return null;
-        }
-
-        return root.branch;
+        return root == null ? null : root.branch;
     }
 
     public void forEachBranch(Consumer<Branch> action) {
@@ -121,32 +113,57 @@ public class BranchTree {
         }
     }
 
-    public void printTree(String activeBranchName) {
-        printNode(root, "", true, activeBranchName);
+    public String toTreeString(String activeBranchName) {
+        if (root == null) return "No branches found.";
+
+        StringBuilder result = new StringBuilder();
+
+        result.append(formatBranch(root.branch, activeBranchName));
+        result.append("\n");
+
+        appendChildren(root, "", result, activeBranchName);
+
+        return result.toString();
     }
 
-    private void printNode(Node current, String prefix, boolean isLast, String activeBranchName) {
-        if (current == null) {
-            return;
+    private void appendChildren(Node parent, String prefix, StringBuilder result, String activeBranchName) {
+        for (int i = 0; i < parent.children.size(); i++) {
+
+            Node child = parent.children.get(i);
+            boolean isLast = i == parent.children.size() - 1;
+
+            result.append(prefix);
+            result.append(isLast ? "└── " : "├── ");
+            result.append(formatBranch(child.branch, activeBranchName));
+            result.append("\n");
+
+            String childPrefix = prefix + (isLast ? "    " : "│   ");
+
+            appendChildren(child, childPrefix, result, activeBranchName);
+        }
+    }
+
+    private String formatBranch(Branch branch, String activeBranchName) {
+        StringBuilder result = new StringBuilder();
+
+        result.append(branch.getName());
+
+        if (branch.getForkCommitId() != null) {
+            String forkId = branch.getForkCommitId();
+
+            String shortId = forkId.length() > 7 ? forkId.substring(0, 7) : forkId;
+            result.append(" (fork: ").append(shortId).append(")");
         }
 
-        System.out.println(
-                prefix +
-                        (isLast ? "└── " : "├── ") +
-                        current.branch.getName() +
-                        (current.branch.getName().equals(activeBranchName) ? " *" : "")
-        );
-
-        String newPrefix = prefix + (isLast ? "    " : "│   ");
-
-        for (int i = 0; i < current.children.size(); i++) {
-            printNode(
-                    current.children.get(i),
-                    newPrefix,
-                    i == current.children.size() - 1,
-                    activeBranchName
-            );
+        if (branch.getName().equals(activeBranchName)) {
+            result.append(" *");
         }
+
+        return result.toString();
+    }
+
+    public void printTree(String activeBranchName) {
+        System.out.print(toTreeString(activeBranchName));
     }
 
     public int size() {

@@ -50,25 +50,12 @@ public class BranchService {
     }
 
     public String listBranches() {
+        String activeBranch = repository.isDetachedHead() ? null : repository.getHeadBranch();
+
         StringBuilder result = new StringBuilder();
 
-        repository.getBranches().forEachBranch(branch -> {
-
-            if (result.length() > 0) {
-                result.append("\n");
-            }
-
-            if (!repository.isDetachedHead()
-                    && branch.getName().equals(repository.getHeadBranch())) {
-
-                result.append("* ");
-
-            } else {
-                result.append("  ");
-            }
-
-            result.append(branch.getName());
-        });
+        result.append("Branch Tree:\n");
+        result.append(repository.getBranches().toTreeString(activeBranch));
 
         if (repository.isDetachedHead()) {
             result.append("\nHEAD is detached at ").append(repository.getDetachedHeadCommitId());
