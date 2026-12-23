@@ -7,6 +7,8 @@ import datastructures.MyArrayList;
 import exceptions.VcsException;
 import service.*;
 
+import java.nio.file.Path;
+
 public class CLI {
 
     private final RepositoryService repositoryService;
@@ -19,11 +21,15 @@ public class CLI {
     private BranchService branchService;
     private HistoryService historyService;
 
-    public CLI(RepositoryService repositoryService, RepositoryStorageInterface storage, Hasher hasher, ConsoleView consoleView) {
+    private final FileManagementService fileManagementService;
+
+    public CLI(RepositoryService repositoryService, RepositoryStorageInterface storage, Hasher hasher, ConsoleView consoleView, Path workingArea) {
         this.repositoryService = repositoryService;
         this.storage = storage;
         this.hasher = hasher;
         this.consoleView = consoleView;
+
+        this.fileManagementService = new FileManagementService(workingArea);
 
         if (repositoryService.isInitialized()) {
             repositoryService.openRepository();
@@ -36,7 +42,7 @@ public class CLI {
         boolean running = true;
 
         while(running) {
-            String input = consoleView.readCommand();
+            String input = consoleView.readCommand(fileManagementService.getCurrentDirectoryDisplay());
 
             if(input.isEmpty()) continue;
 
@@ -67,9 +73,9 @@ public class CLI {
             return true;
         }
         if (!command.equals("git")) {
-            throw new VcsException("Unknown command. Type 'help' to see available commands.");
+            executeFileCommand(parts);
+            return true;
         }
-
         if (parts.size() < 2) {
             throw new VcsException("Missing git command.");
         }
@@ -94,14 +100,14 @@ public class CLI {
             case "add":
                 requireSize(parts, 3);
                 ensureRepositoryReady();
-                workspaceService.add(parts.get(2));
+                workspaceService.add(fileManagementService.toWorkingAreaRelativePath(parts.get(2)));
                 consoleView.print("Files added to staging area.");
                 break;
 
             case "remove":
                 requireSize(parts, 3);
                 ensureRepositoryReady();
-                workspaceService.remove(parts.get(2));
+                workspaceService.remove(fileManagementService.toWorkingAreaRelativePath(parts.get(2)));
                 consoleView.print("File removed successfully.");
                 break;
 
@@ -185,6 +191,9 @@ public class CLI {
                 } else if (parts.size() > 4) {
                     throw new VcsException("Usage: git diff [--staged] [path]");
                 }
+                if (diffPath != null) {
+                    diffPath = fileManagementService.toWorkingAreaRelativePath(diffPath);
+                }
                 consoleView.print(workspaceService.diff(stagedOnly, diffPath));
                 break;
 
@@ -193,6 +202,77 @@ public class CLI {
         }
 
         return true;
+    }
+    private void executeFileCommand(MyArrayList<String> parts) {
+        String command = parts.get(0);
+
+        switch (command) {
+
+            case "write":
+                if (parts.size() == 3) {
+                    fileManagementService.write(parts.get(1), parts.get(2), false);
+
+                } else if (parts.size() == 4 && parts.get(1).equals("-a")) {
+                    fileManagementService.write(parts.get(2), parts.get(3), true);
+
+                } else {
+                    throw new VcsException("Usage: write [-a] <file> \"<text>\"");
+                }
+                consoleView.print("File written successfully.");
+                break;
+
+            case "touch":
+                requireSize(parts, 2);
+                fileManagementService.touch(parts.get(1));
+                consoleView.print("File created successfully.");
+                break;
+
+            case "mkdir":
+                requireSize(parts, 2);
+                fileManagementService.mkdir(parts.get(1));
+                consoleView.print("Directory created successfully.");
+                break;
+
+            case "cat":
+                requireSize(parts, 2);
+                consoleView.print(fileManagementService.cat(parts.get(1)));
+                break;
+
+            case "cd":
+                requireSize(parts, 2);
+                fileManagementService.cd(parts.get(1));
+                break;
+
+            case "ls":
+                if (parts.size() > 2) {
+                    throw new VcsException("Usage: ls [directory]");
+                }
+                String lsPath = parts.size() == 2 ? parts.get(1) : null;
+                consoleView.print(fileManagementService.ls(lsPath));
+                break;
+
+            case "rm":
+                if (parts.size() == 2) {
+                    fileManagementService.rm(parts.get(1), false);
+                } else if (parts.size() == 3 && parts.get(1).equals("-r")) {
+                    fileManagementService.rm(parts.get(2), true);
+                } else {
+                    throw new VcsException("Usage: rm [-r] <path>");
+                }
+                consoleView.print("Removed successfully.");
+                break;
+
+            case "tree":
+                if (parts.size() > 2) {
+                    throw new VcsException("Usage: tree [directory]");
+                }
+                String treePath = parts.size() == 2 ? parts.get(1) : null;
+                consoleView.print(fileManagementService.tree(treePath));
+                break;
+
+            default:
+                throw new VcsException("Unknown command. Type 'help' to see available commands.");
+        }
     }
     private void refreshServices() {
 

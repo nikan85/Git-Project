@@ -10,8 +10,8 @@ public class ConsoleView {
         scanner = new Scanner(System.in);
     }
 
-    public String readCommand() {
-        System.out.println("mygit> ");
+    public String readCommand(String currentDirectory) {
+        System.out.print("mygit:" + currentDirectory + "$ ");
         return scanner.nextLine().trim();
     }
 
@@ -40,6 +40,14 @@ public class ConsoleView {
                 Workspace:
                   add <path>
                   remove <path>
+                  write [-a] <file> "<text>"
+                  touch <file>
+                  mkdir <dir>
+                  cat <file>
+                  cd <dir>
+                  ls [dir]
+                  rm [-r] <path>
+                  tree [dir]
 
                 Commit:
                   commit -m "message"

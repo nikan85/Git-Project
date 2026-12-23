@@ -24,7 +24,7 @@ public class Main {
         Hasher hasher = new Hasher();
         ConsoleView consoleView = new ConsoleView();
 
-        CLI cli = new CLI(repositoryService, storage, hasher, consoleView);
+        CLI cli = new CLI(repositoryService, storage, hasher, consoleView, workingArea);
 
         cli.run();
     }
