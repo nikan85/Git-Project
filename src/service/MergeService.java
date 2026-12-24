@@ -2,6 +2,7 @@ package service;
 
 import algorithms.Hasher;
 import core.*;
+import datastructures.MyArrayList;
 import datastructures.MyHashMap;
 import exceptions.*;
 
@@ -27,7 +28,7 @@ public class MergeService {
             throw new DetachedHeadException();
         }
 
-        if(storage.loadRepository() != null) {
+        if (storage.loadMergeState() != null) {
             throw new MergeInProgressException();
         }
 
@@ -428,8 +429,12 @@ public class MergeService {
 
         storage.saveCommit(mergeCommit);
         repository.addCommit(mergeCommit);
-        targetBranch.addCommit(commitId);
 
+        UndoEntry undoEntry = new UndoEntry(targetBranchName, parentId);
+        repository.getUndoStack().push(undoEntry);
+        storage.saveUndoStack(repository.getUndoStack());
+
+        targetBranch.addCommit(commitId);
         repository.getRefs().update(targetBranchName, commitId);
 
         staging.clear();
@@ -463,7 +468,17 @@ public class MergeService {
 
         Commit targetCommit = repository.getCommit(state.getTargetCommitId());
 
-        storage.restoreWorkingArea(targetCommit, targetCommit);
+        if (targetCommit == null) {
+            throw new CommitNotFoundException(state.getTargetCommitId());
+        }
+
+        MyArrayList<String> workingFiles = storage.getWorkingFiles(".");
+
+        for (int i = 0; i < workingFiles.size(); i++) {
+            storage.deleteWorkingFile(workingFiles.get(i));
+        }
+
+        storage.restoreWorkingArea(null, targetCommit);
 
         repository.getStagingArea().clear();
 

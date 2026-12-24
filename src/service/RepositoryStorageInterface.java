@@ -3,6 +3,7 @@ package service;
 import core.*;
 import datastructures.BranchTree;
 import datastructures.MyArrayList;
+import datastructures.MyStack;
 
 public interface RepositoryStorageInterface {
     boolean isInitialized();
@@ -62,5 +63,11 @@ public interface RepositoryStorageInterface {
     MyArrayList<PullRequest> loadPullRequests();
 
     byte[] readStagedFile(String relativePath);
+
+    MyStack<UndoEntry> loadUndoStack();
+
+    void saveUndoStack(MyStack<UndoEntry> undoStack);
+
+    void writeStagedFile(String relativePath, byte[] content);
 
 }

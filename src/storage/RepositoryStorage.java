@@ -3,6 +3,7 @@ package storage;
 import core.*;
 import datastructures.BranchTree;
 import datastructures.MyArrayList;
+import datastructures.MyStack;
 import exceptions.StorageException;
 import service.RepositoryStorageInterface;
 
@@ -280,6 +281,8 @@ public class RepositoryStorage implements RepositoryStorageInterface {
         loadRefs(repository);
         loadHead(repository);
         loadStaging(repository);
+
+        repository.setUndoStack(loadUndoStack());
 
         return repository;
     }
@@ -855,5 +858,55 @@ public class RepositoryStorage implements RepositoryStorageInterface {
         }
 
         return result;
+    }
+
+    @Override
+    public void saveUndoStack(MyStack<UndoEntry> undoStack) {
+        StringBuilder content = new StringBuilder();
+
+        undoStack.forEach(entry -> {
+            content.append(entry.getBranchName()).append("\t")
+                    .append(nullToEmpty(entry.getPreviousCommitId()))
+                    .append("\n");
+        });
+
+        fileManager.writeFile(gitDirectory.resolve("UNDO_STACK"), content.toString());
+    }
+
+    @Override
+    public MyStack<UndoEntry> loadUndoStack() {
+
+        MyStack<UndoEntry> undoStack = new MyStack<>();
+
+        Path path = gitDirectory.resolve("UNDO_STACK");
+
+        if (!fileManager.exists(path)) return undoStack;
+
+        String content = fileManager.readFile(path);
+
+        String[] entries = content.split("\n");
+
+        for (String entry : entries) {
+
+            if (entry.isEmpty()) continue;
+
+            String[] fields = entry.split("\t", -1);
+            if (fields.length != 2) {
+                throw new StorageException("Invalid undo stack file.");
+            }
+
+            String branchName = fields[0];
+            String previousCommitId = emptyToNull(fields[1]);
+
+            undoStack.push(new UndoEntry(branchName, previousCommitId));
+        }
+
+        return undoStack;
+    }
+
+    @Override
+    public void writeStagedFile(String relativePath, byte[] content) {
+        Path path = resolveInside(gitDirectory.resolve("staging/files"), relativePath);
+        fileManager.writeBytes(path, content);
     }
 }

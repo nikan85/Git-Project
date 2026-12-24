@@ -20,8 +20,10 @@ public class CLI {
     private WorkspaceService workspaceService;
     private BranchService branchService;
     private HistoryService historyService;
+    private MergeService mergeService;
 
     private final FileManagementService fileManagementService;
+    private ResetService resetService;
 
     public CLI(RepositoryService repositoryService, RepositoryStorageInterface storage, Hasher hasher, ConsoleView consoleView, Path workingArea) {
         this.repositoryService = repositoryService;
@@ -170,6 +172,29 @@ public class CLI {
                 }
                 break;
 
+            case "merge":
+                ensureRepositoryReady();
+                if (parts.size() == 3 && parts.get(2).equals("--abort")) {
+                    mergeService.abort();
+                    consoleView.print("Merge aborted successfully.");
+                } else if (parts.size() == 3) {
+                    String result = mergeService.merge(parts.get(2));
+                    consoleView.print(result);
+                } else {
+                    throw new VcsException("Usage: git merge <source-branch> OR git merge --abort");
+                }
+                break;
+
+            case "conflict":
+                ensureRepositoryReady();
+                if (parts.size() != 6 || !parts.get(2).equals("resolve") || !parts.get(4).equals("--use")) {
+                    throw new VcsException("Usage: git conflict resolve <file-path> --use <ours | theirs | manual>");
+                }
+                String conflictPath = fileManagementService.toWorkingAreaRelativePath(parts.get(3));
+                String resolveResult = mergeService.resolve(conflictPath, parts.get(5));
+                consoleView.print(resolveResult);
+                break;
+
             case "diff":
                 ensureRepositoryReady();
 
@@ -195,6 +220,57 @@ public class CLI {
                     diffPath = fileManagementService.toWorkingAreaRelativePath(diffPath);
                 }
                 consoleView.print(workspaceService.diff(stagedOnly, diffPath));
+                break;
+
+            case "reset":
+                ensureRepositoryReady();
+                if (parts.size() == 3 && parts.get(2).equals("--undo")) {
+
+                    boolean confirmed = consoleView.readConfirmation("Undo will restore files in Working Area. Continue?");
+                    if (!confirmed) {
+                        consoleView.print("Undo cancelled.");
+                        break;
+                    }
+                    resetService.undo();
+                    consoleView.print("Undo completed successfully.");
+                    break;
+                }
+                ResetService.ResetMode resetMode = ResetService.ResetMode.MIXED;
+                String targetCommitId;
+
+                if (parts.size() == 3) {
+                    targetCommitId = parts.get(2);
+
+                } else if (parts.size() == 4) {
+
+                    if (parts.get(2).equals("--soft")) {
+                        resetMode = ResetService.ResetMode.SOFT;
+
+                    } else if (parts.get(2).equals("--mixed")) {
+                        resetMode = ResetService.ResetMode.MIXED;
+
+                    } else if (parts.get(2).equals("--hard")) {
+                        resetMode = ResetService.ResetMode.HARD;
+
+                    } else {
+                        throw new VcsException("Usage: git reset [--soft | --mixed | --hard] <commit-id>");
+                    }
+                    targetCommitId = parts.get(3);
+
+                } else {
+                    throw new VcsException("Usage: git reset [--soft | --mixed | --hard] <commit-id>");
+                }
+                if (resetMode == ResetService.ResetMode.HARD) {
+
+                    boolean confirmed = consoleView.readConfirmation("This operation will change files in Working Area. Continue?");
+
+                    if (!confirmed) {
+                        consoleView.print("Reset cancelled.");
+                        break;
+                    }
+                }
+                resetService.reset(targetCommitId, resetMode);
+                consoleView.print("Reset completed successfully.");
                 break;
 
             default:
@@ -286,6 +362,10 @@ public class CLI {
         branchService = new BranchService(repository, storage, hasher);
 
         historyService = new HistoryService(repository, storage, new DiffEngine());
+
+        resetService = new ResetService(repositoryService.getRepository(), storage);
+
+        mergeService = new MergeService(repositoryService.getRepository(), repositoryService.getConfig(), storage, hasher);
     }
     private MyArrayList<String> parseCommand(String input) {
 

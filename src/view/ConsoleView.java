@@ -23,6 +23,13 @@ public class ConsoleView {
         System.out.println("Error: " + message);
     }
 
+    public boolean readConfirmation(String message) {
+        System.out.print(message + " (y/n): ");
+        String answer = scanner.nextLine().trim();
+
+        return answer.equalsIgnoreCase("y");
+    }
+
     public void showWelcome() {
         System.out.println("Welcome to MyGit!");
         System.out.println("Type 'help' to see available commands.");
@@ -56,12 +63,18 @@ public class ConsoleView {
                   branch
                   branch <name>
                   checkout <branch-or-commit>
+                  Merge:
+                     merge <source-branch>
+                     merge --abort
+                     conflict resolve <file-path> --use <ours | theirs | manual>
 
                 History:
                   log
                   show <commit-id>
                   search <keyword>
                   search --prefix <prefix>
+                  reset [--soft | --mixed | --hard] <commit-id>
+                  reset --undo
                   
                 Diff:
                   diff [path]

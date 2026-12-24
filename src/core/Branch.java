@@ -53,4 +53,16 @@ public class Branch {
     public boolean hasCommit(String commitId) {
         return commits.contains(commitId);
     }
+
+    public void removeLastCommit() {
+        if (commits.isEmpty()) return;
+
+        commits.removeLast();
+
+        if (commits.isEmpty()) {
+            headCommitId = forkCommitId;
+        } else {
+            headCommitId = commits.getLast();
+        }
+    }
 }

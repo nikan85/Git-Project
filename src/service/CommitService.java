@@ -89,6 +89,11 @@ public class CommitService {
 
         storage.saveCommit(commit);
         repository.addCommit(commit);
+
+        UndoEntry undoEntry = new UndoEntry(branchName, parentId);
+        repository.getUndoStack().push(undoEntry);
+        storage.saveUndoStack(repository.getUndoStack());
+
         branch.addCommit(commitId);
         repository.getRefs().update(branchName, commitId);
 

@@ -294,6 +294,16 @@ public class RemoteService {
             localBranch.setHeadCommitId(remoteHead);
         }
 
+        if (localBranch != null && localHead != null && !localHead.equals(remoteHead)) {
+
+            UndoEntry undoEntry = new UndoEntry(branchName, localHead);
+
+            repository.getUndoStack().push(undoEntry);
+            storage.saveUndoStack(repository.getUndoStack());
+        }
+
+        repository.getRefs().update(branchName, remoteHead);
+
         repository.getRefs().update(branchName, remoteHead);
 
         storage.saveBranches(repository.getBranches());
