@@ -33,6 +33,12 @@ public class CLI {
     private FileManagementService fileManagementService;
     private ResetService resetService;
 
+    private AutoCommitService autoCommitService;
+    private String lastFailedCommand;
+    private String lastErrorMessage;
+    private ExplainService explainService;
+    private VoiceCommitService voiceCommitService;
+
     public CLI(RepositoryService repositoryService, RepositoryStorageInterface storage, Hasher hasher, ConsoleView consoleView, Path workingArea) {
         this.repositoryService = repositoryService;
         this.storage = storage;
@@ -60,6 +66,9 @@ public class CLI {
             try {
                 running = execute(input);
             } catch (VcsException e) {
+                lastFailedCommand = input;
+                lastErrorMessage = e.getMessage();
+
                 consoleView.printError(e.getMessage());
             }
         }
@@ -153,14 +162,18 @@ public class CLI {
                 break;
 
             case "commit":
-                if (parts.size() != 4 || !parts.get(2).equals("-m")) {
-                    throw new VcsException("Usage: git commit -m \"commit message\"");
-                }
-
                 ensureRepositoryReady();
-                Commit newCommit = commitService.commit(parts.get(3));
-                historyService.indexCommit(newCommit);
-                consoleView.print("Commit created successfully.");
+                if (parts.size() == 3 && parts.get(2).equals("--auto")) {
+                    executeAutoCommit();
+                } else if (parts.size() == 3 && parts.get(2).equals("--voice")) {
+                    executeVoiceCommit();
+                } else if (parts.size() == 4 && parts.get(2).equals("-m")) {
+                    Commit newCommit = commitService.commit(parts.get(3));
+                    historyService.indexCommit(newCommit);
+                    consoleView.print("Commit created successfully.");
+                } else {
+                    throw new VcsException("Usage: git commit -m \"message\" OR git commit --auto OR git commit --voice");
+                }
                 break;
 
             case "branch":
@@ -388,6 +401,19 @@ public class CLI {
 
                 break;
 
+            case "explain":
+                if (parts.size() != 2) {
+                    throw new VcsException("Usage: git explain");
+                }
+                if (lastFailedCommand == null || lastErrorMessage == null) {
+                    consoleView.print("There is no failed command to explain.");
+                    break;
+                }
+                consoleView.print("Analyzing the last error with Groq...");
+                String explanation = explainService.explain(lastFailedCommand, lastErrorMessage);
+                consoleView.print(explanation);
+                break;
+
             default:
                 throw new VcsException("Unknown git command: " + gitCommand);
         }
@@ -465,6 +491,71 @@ public class CLI {
                 throw new VcsException("Unknown command. Type 'help' to see available commands.");
         }
     }
+    private void executeAutoCommit() {
+
+        consoleView.print("Generating commit message with Groq...");
+
+        String proposedMessage = autoCommitService.generateCommitMessage();
+
+        consoleView.print("");
+        consoleView.print("Suggested commit message:");
+        consoleView.print(proposedMessage);
+        consoleView.print("");
+
+        while (true) {
+
+            String choice = consoleView.readInput("Choose: (y) accept, (e) edit, (n) cancel: ");
+
+            if (choice.equalsIgnoreCase("y")) {
+                Commit newCommit = commitService.commit(proposedMessage);
+                historyService.indexCommit(newCommit);
+                consoleView.print("Commit created successfully.");
+                break;
+
+            } else if (choice.equalsIgnoreCase("e")) {
+
+                String editedMessage = consoleView.readInput("Enter your commit message: ");
+
+                if (editedMessage.isBlank()) {
+                    consoleView.print("Commit message cannot be empty.");
+                    continue;
+                }
+                Commit newCommit = commitService.commit(editedMessage);
+                historyService.indexCommit(newCommit);
+                consoleView.print("Commit created successfully.");
+                break;
+
+            } else if (choice.equalsIgnoreCase("n")) {
+                consoleView.print("Auto commit cancelled.");
+                break;
+
+            } else {
+                consoleView.print("Invalid choice. Enter y, e, or n.");
+            }
+        }
+    }
+    private void executeVoiceCommit() {
+
+        consoleView.print("Starting voice commit...");
+
+        String message = voiceCommitService.generateCommitMessage();
+
+        if (message == null) {
+            consoleView.print("Voice commit cancelled.");
+            return;
+        }
+
+        consoleView.print("");
+        consoleView.print("Confirmed commit message:");
+        consoleView.print(message);
+        consoleView.print("");
+
+        Commit newCommit = commitService.commit(message);
+
+        historyService.indexCommit(newCommit);
+
+        consoleView.print("Commit created successfully.");
+    }
     private void refreshServices() {
 
         var repository = repositoryService.getRepository();
@@ -485,6 +576,12 @@ public class CLI {
         revertService = new RevertService(repository, config, storage, hasher, commitService);
 
         remoteService = new RemoteService(repository, config, storage, hasher);
+
+        autoCommitService = new AutoCommitService(repositoryService.getRepository(), repositoryService.getConfig(), storage, new GroqService());
+
+        explainService = new ExplainService(new GroqService());
+
+        voiceCommitService = new VoiceCommitService(repositoryService.getRepository(), storage, workingArea);
     }
     private MyArrayList<String> parseCommand(String input) {
 
@@ -588,4 +685,5 @@ public class CLI {
             throw new VcsException("Pull request ID must be a number.");
         }
     }
+
 }

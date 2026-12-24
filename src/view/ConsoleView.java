@@ -15,12 +15,9 @@ public class ConsoleView {
         return scanner.nextLine().trim();
     }
 
-    public void print(String message) {
-        System.out.println(message);
-    }
-
-    public void printError(String message) {
-        System.out.println("Error: " + message);
+    public String readInput(String message) {
+        System.out.print(message);
+        return scanner.nextLine().trim();
     }
 
     public boolean readConfirmation(String message) {
@@ -28,6 +25,14 @@ public class ConsoleView {
         String answer = scanner.nextLine().trim();
 
         return answer.equalsIgnoreCase("y");
+    }
+
+    public void print(String message) {
+        System.out.println(message);
+    }
+
+    public void printError(String message) {
+        System.out.println("Error: " + message);
     }
 
     public void showWelcome() {
@@ -62,6 +67,8 @@ public class ConsoleView {
                   
                 Commit:
                   commit -m "message"
+                  commit --auto
+                  commit --voice
 
                 Branch:
                   branch

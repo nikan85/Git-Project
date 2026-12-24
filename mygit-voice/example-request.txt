@@ -1,0 +1,27 @@
+ADDED src/datastructures/MyTrie.java
+--- content ---
+public class MyTrie {
+    private final TrieNode root = new TrieNode();
+
+    public void insert(String word, String commitId) {
+        TrieNode node = root;
+        for (char c : word.toLowerCase().toCharArray()) {
+            node = node.children.computeIfAbsent(c, k -> new TrieNode());
+        }
+        node.commitIds.add(commitId);
+    }
+
+    public java.util.List<String> startsWith(String prefix) { ... }
+}
+
+MODIFIED src/service/SearchService.java
+--- content ---
+public class SearchService {
+    private final MyTrie trie;
+
+    public java.util.List<String> searchPrefix(String prefix) {
+        return trie.startsWith(prefix.toLowerCase());
+    }
+}
+
+DELETED src/service/LinearSearch.java
