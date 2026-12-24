@@ -73,6 +73,10 @@ public class RevertService {
 
         MyArrayList<String> changedPaths = getChangedPaths(parentCommit, targetCommit);
 
+        if (changedPaths.isEmpty()) {
+            throw new VcsException("Cannot revert a commit that contains no file changes.");
+        }
+
         checkNoLaterChanges(changedPaths, targetCommit, headCommit);
         applyReverseChanges(changedPaths, parentCommit, targetCommit);
 

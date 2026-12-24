@@ -3,18 +3,24 @@ package view;
 import algorithms.DiffEngine;
 import algorithms.Hasher;
 import core.Commit;
+import core.Config;
+import core.PullRequest;
+import core.Repository;
+import datastructures.BranchTree;
 import datastructures.MyArrayList;
 import exceptions.VcsException;
 import service.*;
+import storage.RepositoryStorage;
 
 import java.nio.file.Path;
 
 public class CLI {
 
-    private final RepositoryService repositoryService;
-    private final RepositoryStorageInterface storage;
+    private RepositoryService repositoryService;
+    private RepositoryStorageInterface storage;
     private final Hasher hasher;
     private final ConsoleView consoleView;
+    private Path workingArea;
 
     private CommitService commitService;
     private WorkspaceService workspaceService;
@@ -24,7 +30,7 @@ public class CLI {
     private RevertService revertService;
     private RemoteService remoteService;
 
-    private final FileManagementService fileManagementService;
+    private FileManagementService fileManagementService;
     private ResetService resetService;
 
     public CLI(RepositoryService repositoryService, RepositoryStorageInterface storage, Hasher hasher, ConsoleView consoleView, Path workingArea) {
@@ -33,7 +39,8 @@ public class CLI {
         this.hasher = hasher;
         this.consoleView = consoleView;
 
-        this.fileManagementService = new FileManagementService(workingArea);
+        this.workingArea = workingArea.toAbsolutePath().normalize();
+        this.fileManagementService = new FileManagementService(this.workingArea);
 
         if (repositoryService.isInitialized()) {
             repositoryService.openRepository();
@@ -320,6 +327,32 @@ public class CLI {
                 consoleView.print("Remote repository configured successfully.");
                 break;
 
+
+            case "clone":
+                requireSize(parts, 4);
+                Config cloneConfig;
+                Repository cloneContext;
+                if (repositoryService.isInitialized()) {
+                    cloneConfig = repositoryService.getConfig();
+                    cloneContext = repositoryService.getRepository();
+                } else {
+                    cloneConfig = new Config();
+                    cloneContext = new Repository(new BranchTree());
+                }
+                RemoteService cloneService = new RemoteService(cloneContext, cloneConfig, storage, hasher);
+                Path clonedPath = Path.of(parts.get(3)).toAbsolutePath().normalize();
+                cloneService.cloneRepository(parts.get(2), clonedPath.toString());
+                workingArea = clonedPath;
+                storage = new RepositoryStorage(workingArea);
+                repositoryService = new RepositoryService(storage);
+                repositoryService.openRepository();
+                fileManagementService = new FileManagementService(workingArea);
+                refreshServices();
+                consoleView.print("Repository cloned successfully.");
+                consoleView.print("Working Area: " + workingArea);
+                break;
+
+
             case "push":
                 requireSize(parts, 3);
                 ensureRepositoryReady();
@@ -332,6 +365,27 @@ public class CLI {
                 ensureRepositoryReady();
                 remoteService.pull(parts.get(2));
                 consoleView.print("Pull completed successfully.");
+                break;
+
+            case "pull-request":
+                ensureRepositoryReady();
+                if (parts.size() == 3 && parts.get(2).equals("--list")) {
+                    consoleView.print(remoteService.listPullRequests());
+                } else if (parts.size() == 4 && parts.get(2).equals("--reject")) {
+                    int requestId = parsePullRequestId(parts.get(3));
+                    remoteService.rejectPullRequest(requestId);
+                    consoleView.print("Pull request rejected successfully.");
+                } else if (parts.size() == 4 && parts.get(2).equals("--accept")) {
+                    int requestId = parsePullRequestId(parts.get(3));
+                    remoteService.acceptPullRequest(requestId);
+                    consoleView.print("Pull request accepted successfully.");
+                } else if (parts.size() == 6 && parts.get(4).equals("-m")) {
+                    PullRequest request = remoteService.createPullRequest(parts.get(2), parts.get(3), parts.get(5));
+                    consoleView.print("Pull request created successfully. ID: " + request.getId());
+                } else {
+                    throw new VcsException("Usage:\n" + "git pull-request <source> <target> -m \"<title>\"\n" + "git pull-request --list\n" + "git pull-request --reject <id>\n" + "git pull-request --accept <id>");
+                }
+
                 break;
 
             default:
@@ -526,5 +580,12 @@ public class CLI {
 
         return result.toString();
     }
+    private int parsePullRequestId(String value) {
+        try {
+            return Integer.parseInt(value);
 
+        } catch (NumberFormatException e) {
+            throw new VcsException("Pull request ID must be a number.");
+        }
+    }
 }

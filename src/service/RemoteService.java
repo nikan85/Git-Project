@@ -5,7 +5,11 @@ import core.*;
 import datastructures.MyArrayList;
 import exceptions.*;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.stream.Stream;
 
 public class RemoteService {
 
@@ -41,6 +45,7 @@ public class RemoteService {
         return remoteStorage;
     }
 
+
     public Repository cloneRepository(String remotePath, String localPath) {
 
         if (remotePath == null || remotePath.trim().isEmpty()
@@ -48,15 +53,65 @@ public class RemoteService {
             throw new RemoteException("Clone paths cannot be empty.");
         }
 
-        RepositoryStorageInterface remoteStorage =
-                storage.openAt(remotePath);
+        Path remoteDirectory;
+        Path localDirectory;
+
+        try {
+            remoteDirectory = Paths.get(remotePath).toAbsolutePath().normalize();
+            localDirectory = Paths.get(localPath).toAbsolutePath().normalize();
+
+        } catch (java.nio.file.InvalidPathException e) {
+            throw new RemoteException("Invalid clone path.");
+        }
+
+        if (remoteDirectory.equals(localDirectory)) {
+            throw new RemoteException("Source and destination paths cannot be the same.");
+        }
+
+        RepositoryStorageInterface remoteStorage = storage.openAt(remoteDirectory.toString());
 
         if (!remoteStorage.isInitialized()) {
             throw new RemoteException("Remote repository does not exist.");
         }
 
-        RepositoryStorageInterface localStorage =
-                storage.openAt(localPath);
+        Repository remoteRepository = remoteStorage.loadRepository();
+
+        Branch mainBranch = remoteRepository.getBranches().getBranch("main");
+
+        if (mainBranch == null) {
+            throw new RemoteException("Remote repository has no main branch.");
+        }
+
+        String mainHead = mainBranch.getLatestCommitId();
+        Commit mainCommit = null;
+
+        if (mainHead != null) {
+            mainCommit = remoteRepository.getCommit(mainHead);
+
+            if (mainCommit == null) {
+                throw new CommitNotFoundException(mainHead);
+            }
+        }
+
+        try {
+            if (Files.exists(localDirectory)) {
+
+                if (!Files.isDirectory(localDirectory)) {
+                    throw new RemoteException("Destination must be a directory.");
+                }
+
+                try (Stream<Path> entries = Files.list(localDirectory)) {
+                    if (entries.findAny().isPresent()) {
+                        throw new RemoteException("Destination directory must be empty.");
+                    }
+                }
+            }
+
+        } catch (IOException e) {
+            throw new RemoteException("Could not check destination directory.", e);
+        }
+
+        RepositoryStorageInterface localStorage = storage.openAt(localDirectory.toString());
 
         if (localStorage.isInitialized()) {
             throw new RemoteException("Destination is already a repository.");
@@ -66,28 +121,25 @@ public class RemoteService {
 
         Repository clonedRepository = localStorage.loadRepository();
 
-        Branch mainBranch = clonedRepository.getBranches().getBranch("main");
-
-        if (mainBranch == null) {
-            throw new RemoteException("Remote repository has no main branch.");
-        }
-
-        String mainHead = mainBranch.getLatestCommitId();
-
-        if (mainHead != null) {
-
-            Commit mainCommit = clonedRepository.getCommit(mainHead);
-
-            if (mainCommit == null) {
-                throw new CommitNotFoundException(mainHead);
-            }
-
+        if (mainCommit != null) {
             localStorage.restoreWorkingArea(null, mainCommit);
         }
 
-        Config clonedConfig = new Config(config.getUserName(), config.getUserEmail(), Paths.get(remotePath).toAbsolutePath().normalize().toString());
+
+        Config remoteConfig = remoteStorage.loadConfig();
+
+        String clonedUserName = remoteConfig.getUserName();
+        String clonedUserEmail = remoteConfig.getUserEmail();
+
+        if (!remoteConfig.isRegistered() && mainCommit != null) {
+            clonedUserName = mainCommit.getAuthorName();
+            clonedUserEmail = mainCommit.getAuthorEmail();
+        }
+
+        Config clonedConfig = new Config(clonedUserName, clonedUserEmail, remoteDirectory.toString());
 
         localStorage.saveConfig(clonedConfig);
+
 
         return clonedRepository;
     }
@@ -166,6 +218,14 @@ public class RemoteService {
             throw new RemoteException("Remote branch points to an invalid commit.");
         }
 
+        Branch parent = repository.getBranches().getParentBranch(branchName);
+
+        String parentName = parent == null ? null : parent.getName();
+
+        if (parentName != null && !remoteRepository.getBranches().contains(parentName)) {
+            throw new RemoteException("Parent branch must be pushed before this branch.");
+        }
+
         for (int i = newCommits.size() - 1; i >= 0; i--) {
 
             Commit commit = newCommits.get(i);
@@ -173,14 +233,6 @@ public class RemoteService {
             remoteStorage.copyCommitFrom(storage, commit.getCommitId());
 
             remoteRepository.addCommit(commit);
-        }
-
-        Branch parent = repository.getBranches().getParentBranch(branchName);
-
-        String parentName = parent == null ? null : parent.getName();
-
-        if (parentName != null && !remoteRepository.getBranches().contains(parentName)) {
-            throw new RemoteException("Parent branch must be pushed before this branch.");
         }
 
         remoteStorage.saveBranch(localBranch, parentName);
@@ -429,6 +481,10 @@ public class RemoteService {
 
         RepositoryStorageInterface remoteStorage = getRemoteStorage();
 
+        if (!remoteStorage.isInitialized()) {
+            throw new RemoteException("Remote repository does not exist.");
+        }
+
         PullRequest request = findPullRequest(remoteStorage, id);
 
         if (request == null) {
@@ -447,6 +503,10 @@ public class RemoteService {
     public void acceptPullRequest(int id) {
 
         RepositoryStorageInterface remoteStorage = getRemoteStorage();
+
+        if (!remoteStorage.isInitialized()) {
+            throw new RemoteException("Remote repository does not exist.");
+        }
 
         Repository remoteRepository = remoteStorage.loadRepository();
 

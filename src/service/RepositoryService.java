@@ -43,11 +43,11 @@ public class RepositoryService {
 
         ensureRepositoryLoaded();
 
-        if(name == null || name.trim().contains("@")) {
-            throw new InvalidUserInfoException("User name cannot be empty.");
+        if (name == null || name.trim().isEmpty() || name.trim().contains("@")) {
+            throw new InvalidUserInfoException("Invalid user name.");
         }
 
-        if(email == null || !email.trim().contains("@")) {
+        if (email == null || email.trim().isEmpty() || !email.trim().contains("@")) {
             throw new InvalidUserInfoException("Invalid email address.");
         }
 

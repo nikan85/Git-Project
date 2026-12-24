@@ -85,6 +85,11 @@ public class ConsoleView {
                   remote <remote-path>
                   push <branch-name>
                   pull <branch-name>
+                  pull-request <source> <target> -m "<title>"
+                  pull-request --list
+                  pull-request --reject <id>
+                  pull-request --accept <id>
+                  clone <remote-path> <local-path>
                  
                 Diff:
                   diff [path]

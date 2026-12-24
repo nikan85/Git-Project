@@ -28,6 +28,10 @@ public class MergeService {
             throw new DetachedHeadException();
         }
 
+        if (!config.isRegistered()) {
+            throw new UserNotRegisteredException();
+        }
+
         if (storage.loadMergeState() != null) {
             throw new MergeInProgressException();
         }
