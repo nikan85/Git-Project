@@ -21,6 +21,8 @@ public class CLI {
     private BranchService branchService;
     private HistoryService historyService;
     private MergeService mergeService;
+    private RevertService revertService;
+    private RemoteService remoteService;
 
     private final FileManagementService fileManagementService;
     private ResetService resetService;
@@ -273,6 +275,35 @@ public class CLI {
                 consoleView.print("Reset completed successfully.");
                 break;
 
+            case "revert":
+                requireSize(parts, 3);
+                ensureRepositoryReady();
+                Commit revertedCommit = revertService.revert(parts.get(2));
+                historyService.indexCommit(revertedCommit);
+                consoleView.print("Revert completed successfully. New commit: " + revertedCommit.getCommitId());
+                break;
+
+            case "remote":
+                requireSize(parts, 3);
+                ensureRepositoryReady();
+                remoteService.remote(parts.get(2));
+                consoleView.print("Remote repository configured successfully.");
+                break;
+
+            case "push":
+                requireSize(parts, 3);
+                ensureRepositoryReady();
+                remoteService.push(parts.get(2));
+                consoleView.print("Push completed successfully.");
+                break;
+
+            case "pull":
+                requireSize(parts, 3);
+                ensureRepositoryReady();
+                remoteService.pull(parts.get(2));
+                consoleView.print("Pull completed successfully.");
+                break;
+
             default:
                 throw new VcsException("Unknown git command: " + gitCommand);
         }
@@ -366,6 +397,10 @@ public class CLI {
         resetService = new ResetService(repositoryService.getRepository(), storage);
 
         mergeService = new MergeService(repositoryService.getRepository(), repositoryService.getConfig(), storage, hasher);
+
+        revertService = new RevertService(repository, config, storage, hasher, commitService);
+
+        remoteService = new RemoteService(repository, config, storage, hasher);
     }
     private MyArrayList<String> parseCommand(String input) {
 

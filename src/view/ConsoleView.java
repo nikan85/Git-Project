@@ -73,9 +73,15 @@ public class ConsoleView {
                   show <commit-id>
                   search <keyword>
                   search --prefix <prefix>
+                  revert <commit-id>
                   reset [--soft | --mixed | --hard] <commit-id>
                   reset --undo
                   
+                Remote:
+                  remote <remote-path>
+                  push <branch-name>
+                  pull <branch-name>
+                 
                 Diff:
                   diff [path]
                   diff --staged [path]

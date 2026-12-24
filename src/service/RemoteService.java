@@ -185,7 +185,6 @@ public class RemoteService {
 
         remoteStorage.saveBranch(localBranch, parentName);
 
-        System.out.println("Push completed successfully.");
     }
 
     public void pull(String branchName) {
@@ -233,8 +232,24 @@ public class RemoteService {
         String localHead = localBranch == null ? null : localBranch.getLatestCommitId();
 
         if (localHead != null && !isAncestor(localHead, remoteHead, remoteRepository)) {
-
             throw new RemoteException("Pull rejected. Local branch contains unpushed commits.");
+        }
+
+        String parentName = null;
+
+        if (localBranch == null) {
+
+            Branch remoteParent = remoteRepository.getBranches().getParentBranch(branchName);
+
+            parentName = remoteParent == null ? null : remoteParent.getName();
+
+            if (parentName != null && !repository.getBranches().contains(parentName)) {
+                throw new RemoteException("Parent branch does not exist locally: " + parentName);
+            }
+
+            if (parentName == null && !repository.getBranches().isEmpty()) {
+                throw new RemoteException("Cannot add another root branch.");
+            }
         }
 
         remoteRepository.getCommits().forEachInOrder((id, commit) -> {
@@ -247,11 +262,16 @@ public class RemoteService {
             }
         });
 
+        if (localBranch != null && localHead != null && !localHead.equals(remoteHead)) {
+
+            UndoEntry undoEntry = new UndoEntry(branchName, localHead);
+
+            repository.getUndoStack().push(undoEntry);
+
+            storage.saveUndoStack(repository.getUndoStack());
+        }
+
         if (localBranch == null) {
-
-            Branch remoteParent = remoteRepository.getBranches().getParentBranch(branchName);
-
-            String parentName = remoteParent == null ? null : remoteParent.getName();
 
             Branch newBranch = new Branch(remoteBranch.getName(), remoteBranch.getForkCommitId(), remoteBranch.getHeadCommitId());
 
@@ -262,19 +282,8 @@ public class RemoteService {
             newBranch.setHeadCommitId(remoteBranch.getHeadCommitId());
 
             if (parentName == null) {
-
-                if (repository.getBranches().isEmpty()) {
-                    repository.getBranches().addRoot(newBranch);
-                } else {
-                    throw new RemoteException("Cannot add another root branch.");
-                }
-
+                repository.getBranches().addRoot(newBranch);
             } else {
-
-                if (!repository.getBranches().contains(parentName)) {
-                    throw new RemoteException("Parent branch does not exist locally: " + parentName);
-                }
-
                 repository.getBranches().addBranch(parentName, newBranch);
             }
 
@@ -293,17 +302,6 @@ public class RemoteService {
 
             localBranch.setHeadCommitId(remoteHead);
         }
-
-        if (localBranch != null && localHead != null && !localHead.equals(remoteHead)) {
-
-            UndoEntry undoEntry = new UndoEntry(branchName, localHead);
-
-            repository.getUndoStack().push(undoEntry);
-            storage.saveUndoStack(repository.getUndoStack());
-        }
-
-        repository.getRefs().update(branchName, remoteHead);
-
         repository.getRefs().update(branchName, remoteHead);
 
         storage.saveBranches(repository.getBranches());
@@ -316,8 +314,6 @@ public class RemoteService {
 
             storage.restoreWorkingArea(oldCommit, newCommit);
         }
-
-        System.out.println("Pull completed successfully.");
     }
 
     public PullRequest createPullRequest(String sourceBranch, String targetBranch, String title) {
