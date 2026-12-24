@@ -108,11 +108,41 @@ public class CLI {
                 consoleView.print("Files added to staging area.");
                 break;
 
+            case "rm":
             case "remove":
                 requireSize(parts, 3);
                 ensureRepositoryReady();
                 workspaceService.remove(fileManagementService.toWorkingAreaRelativePath(parts.get(2)));
                 consoleView.print("File removed successfully.");
+                break;
+
+            case "ls-files":
+                requireSize(parts, 2);
+                ensureRepositoryReady();
+                consoleView.print(workspaceService.listFiles());
+                break;
+
+            case "status":
+                requireSize(parts, 2);
+                ensureRepositoryReady();
+                consoleView.print(workspaceService.status());
+                break;
+
+            case "restore":
+                ensureRepositoryReady();
+                boolean stagedOnlyRestore;
+                String restorePath;
+                if (parts.size() == 3) {
+                    stagedOnlyRestore = false;
+                    restorePath = parts.get(2);
+                } else if (parts.size() == 4 && parts.get(2).equals("--staged")) {
+                    stagedOnlyRestore = true;
+                    restorePath = parts.get(3);
+                } else {
+                    throw new VcsException("Usage: git restore [--staged] <file-path>");
+                }
+                workspaceService.restore(fileManagementService.toWorkingAreaRelativePath(restorePath), stagedOnlyRestore);
+                consoleView.print(stagedOnlyRestore ? "File removed from staging." : "File restored successfully.");
                 break;
 
             case "commit":

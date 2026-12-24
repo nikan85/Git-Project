@@ -46,7 +46,11 @@ public class ConsoleView {
 
                 Workspace:
                   add <path>
-                  remove <path>
+                  git rm <file-path>
+                  ls-files
+                  status
+                  restore <file-path>
+                  restore --staged <file-path>
                   write [-a] <file> "<text>"
                   touch <file>
                   mkdir <dir>
@@ -55,7 +59,7 @@ public class ConsoleView {
                   ls [dir]
                   rm [-r] <path>
                   tree [dir]
-
+                  
                 Commit:
                   commit -m "message"
 

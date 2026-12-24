@@ -253,16 +253,40 @@ public class WorkspaceService {
 
         result.append('\n');
 
+        MergeState mergeState = storage.loadMergeState();
+
+        if (mergeState != null) {
+            result.append("Merge in progress: ")
+                    .append(mergeState.getSourceBranch())
+                    .append(" into ")
+                    .append(mergeState.getTargetBranch())
+                    .append('\n');
+
+            result.append("Unresolved conflicts:\n");
+
+            boolean hasUnresolvedConflict = false;
+
+            for (int i = 0; i < mergeState.getConflicts().size(); i++) {
+                Conflict conflict = mergeState.getConflicts().get(i);
+
+                if (!conflict.isResolved()) {
+                    result.append("  ").append(conflict.getFilePath()).append('\n');
+
+                    hasUnresolvedConflict = true;
+                }
+            }
+
+            if (!hasUnresolvedConflict) {
+                result.append("  (none)\n");
+            }
+        }
+
         appendSection(result, "Staged", staged);
         appendSection(result, "Modified", modified);
         appendSection(result, "Deleted", deleted);
         appendSection(result, "Untracked", untracked);
 
-        if (staged.isEmpty()
-                && modified.isEmpty()
-                && deleted.isEmpty()
-                && untracked.isEmpty()) {
-
+        if (staged.isEmpty() && modified.isEmpty() && deleted.isEmpty() && untracked.isEmpty()) {
             result.append("Working tree clean.\n");
         }
 
