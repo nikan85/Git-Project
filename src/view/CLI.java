@@ -85,7 +85,7 @@ public class CLI {
         String command = parts.get(0);
 
         if(command.equals("exit")) {
-            consoleView.print("Goodbye!");
+            consoleView.print("Goodbye! See you again.");
             return false;
         }
         if (command.equals("help")) {
@@ -108,20 +108,20 @@ public class CLI {
                 requireSize(parts, 2);
                 repositoryService.init();
                 refreshServices();
-                consoleView.print("Repository initialized successfully.");
+                consoleView.printSuccess("Repository initialized successfully.");
                 break;
 
             case "register":
                 requireSize(parts, 4);
                 repositoryService.register(parts.get(2), parts.get(3));
-                consoleView.print("User registered successfully.");
+                consoleView.printSuccess("User registered successfully.");
                 break;
 
             case "add":
                 requireSize(parts, 3);
                 ensureRepositoryReady();
                 workspaceService.add(fileManagementService.toWorkingAreaRelativePath(parts.get(2)));
-                consoleView.print("Files added to staging area.");
+                consoleView.printSuccess("Files added to staging area.");
                 break;
 
             case "rm":
@@ -129,19 +129,21 @@ public class CLI {
                 requireSize(parts, 3);
                 ensureRepositoryReady();
                 workspaceService.remove(fileManagementService.toWorkingAreaRelativePath(parts.get(2)));
-                consoleView.print("File removed successfully.");
+                consoleView.printSuccess("File removed successfully.");
                 break;
 
             case "ls-files":
                 requireSize(parts, 2);
                 ensureRepositoryReady();
-                consoleView.print(workspaceService.listFiles());
+                consoleView.printFileList(workspaceService.listFiles());
                 break;
 
             case "status":
                 requireSize(parts, 2);
                 ensureRepositoryReady();
-                consoleView.print(workspaceService.status());
+                consoleView.printSection("Working Tree Status");
+                consoleView.printStatus(workspaceService.status());
+                consoleView.print("");
                 break;
 
             case "restore":
@@ -158,7 +160,7 @@ public class CLI {
                     throw new VcsException("Usage: git restore [--staged] <file-path>");
                 }
                 workspaceService.restore(fileManagementService.toWorkingAreaRelativePath(restorePath), stagedOnlyRestore);
-                consoleView.print(stagedOnlyRestore ? "File removed from staging." : "File restored successfully.");
+                consoleView.printSuccess(stagedOnlyRestore ? "File removed from staging." : "File restored successfully.");
                 break;
 
             case "commit":
@@ -170,7 +172,7 @@ public class CLI {
                 } else if (parts.size() == 4 && parts.get(2).equals("-m")) {
                     Commit newCommit = commitService.commit(parts.get(3));
                     historyService.indexCommit(newCommit);
-                    consoleView.print("Commit created successfully.");
+                    consoleView.printSuccess("Commit created successfully.");
                 } else {
                     throw new VcsException("Usage: git commit -m \"message\" OR git commit --auto OR git commit --voice");
                 }
@@ -180,11 +182,12 @@ public class CLI {
                 ensureRepositoryReady();
 
                 if (parts.size() == 2) {
-                    consoleView.print(branchService.listBranches());
+                    consoleView.printSection("Branches");
+                    consoleView.printBranches(branchService.listBranches());
                 } else if (parts.size() == 3) {
                     branchService.createBranch(parts.get(2));
                     historyService.indexBranch(repositoryService.getRepository().getBranches().getBranch(parts.get(2)));
-                    consoleView.print("Branch created successfully.");
+                    consoleView.printSuccess("Branch created successfully.");
 
                 } else {
                     throw new VcsException("Usage: git branch [branch-name]");
@@ -195,19 +198,21 @@ public class CLI {
                 requireSize(parts, 3);
                 ensureRepositoryReady();
                 branchService.checkout(parts.get(2));
-                consoleView.print("Checkout completed successfully.");
+                consoleView.printSuccess("Checkout completed successfully.");
                 break;
 
             case "log":
                 requireSize(parts, 2);
                 ensureRepositoryReady();
-                consoleView.print(historyService.log());
+                consoleView.printSection("Commit History");
+                consoleView.printLog(historyService.log());
                 break;
 
             case "show":
                 requireSize(parts, 3);
                 ensureRepositoryReady();
-                consoleView.print(historyService.show(parts.get(2)));
+                consoleView.printSection("Commit Details");
+                consoleView.printShow(historyService.show(parts.get(2)));
                 break;
 
             case "search":
@@ -217,10 +222,10 @@ public class CLI {
                 ensureRepositoryReady();
 
                 if (parts.size() == 4 && parts.get(2).equals("--prefix")) {
-                    consoleView.print(historyService.searchPrefix(parts.get(3)));
+                    consoleView.printSearch(historyService.searchPrefix(parts.get(3)));
                 } else {
                     String keyword = joinParts(parts, 2);
-                    consoleView.print(historyService.search(keyword));
+                    consoleView.printSearch(historyService.search(keyword));
                 }
                 break;
 
@@ -228,10 +233,10 @@ public class CLI {
                 ensureRepositoryReady();
                 if (parts.size() == 3 && parts.get(2).equals("--abort")) {
                     mergeService.abort();
-                    consoleView.print("Merge aborted successfully.");
+                    consoleView.printSuccess("Merge aborted successfully.");
                 } else if (parts.size() == 3) {
                     String result = mergeService.merge(parts.get(2));
-                    consoleView.print(result);
+                    consoleView.printMergeResult(result);
                 } else {
                     throw new VcsException("Usage: git merge <source-branch> OR git merge --abort");
                 }
@@ -244,7 +249,7 @@ public class CLI {
                 }
                 String conflictPath = fileManagementService.toWorkingAreaRelativePath(parts.get(3));
                 String resolveResult = mergeService.resolve(conflictPath, parts.get(5));
-                consoleView.print(resolveResult);
+                consoleView.printConflictResult(resolveResult);
                 break;
 
             case "diff":
@@ -271,7 +276,8 @@ public class CLI {
                 if (diffPath != null) {
                     diffPath = fileManagementService.toWorkingAreaRelativePath(diffPath);
                 }
-                consoleView.print(workspaceService.diff(stagedOnly, diffPath));
+                consoleView.printSection("File Differences");
+                consoleView.printDiff(workspaceService.diff(stagedOnly, diffPath));
                 break;
 
             case "reset":
@@ -280,11 +286,11 @@ public class CLI {
 
                     boolean confirmed = consoleView.readConfirmation("Undo will restore files in Working Area. Continue?");
                     if (!confirmed) {
-                        consoleView.print("Undo cancelled.");
+                        consoleView.printWarning("Undo cancelled.");
                         break;
                     }
                     resetService.undo();
-                    consoleView.print("Undo completed successfully.");
+                    consoleView.printSuccess("Undo completed successfully.");
                     break;
                 }
                 ResetService.ResetMode resetMode = ResetService.ResetMode.MIXED;
@@ -317,12 +323,12 @@ public class CLI {
                     boolean confirmed = consoleView.readConfirmation("This operation will change files in Working Area. Continue?");
 
                     if (!confirmed) {
-                        consoleView.print("Reset cancelled.");
+                        consoleView.printWarning("Reset cancelled.");
                         break;
                     }
                 }
                 resetService.reset(targetCommitId, resetMode);
-                consoleView.print("Reset completed successfully.");
+                consoleView.printSuccess("Reset completed successfully.");
                 break;
 
             case "revert":
@@ -330,14 +336,14 @@ public class CLI {
                 ensureRepositoryReady();
                 Commit revertedCommit = revertService.revert(parts.get(2));
                 historyService.indexCommit(revertedCommit);
-                consoleView.print("Revert completed successfully. New commit: " + revertedCommit.getCommitId());
+                consoleView.printSuccess("Revert completed successfully. New commit: " + revertedCommit.getCommitId());
                 break;
 
             case "remote":
                 requireSize(parts, 3);
                 ensureRepositoryReady();
                 remoteService.remote(parts.get(2));
-                consoleView.print("Remote repository configured successfully.");
+                consoleView.printSuccess("Remote repository configured successfully.");
                 break;
 
 
@@ -361,8 +367,8 @@ public class CLI {
                 repositoryService.openRepository();
                 fileManagementService = new FileManagementService(workingArea);
                 refreshServices();
-                consoleView.print("Repository cloned successfully.");
-                consoleView.print("Working Area: " + workingArea);
+                consoleView.printSuccess("Repository cloned successfully.");
+                consoleView.printInfo("Working Area: " + workingArea);
                 break;
 
 
@@ -370,31 +376,32 @@ public class CLI {
                 requireSize(parts, 3);
                 ensureRepositoryReady();
                 remoteService.push(parts.get(2));
-                consoleView.print("Push completed successfully.");
+                consoleView.printSuccess("Push completed successfully.");
                 break;
 
             case "pull":
                 requireSize(parts, 3);
                 ensureRepositoryReady();
                 remoteService.pull(parts.get(2));
-                consoleView.print("Pull completed successfully.");
+                consoleView.printSuccess("Pull completed successfully.");
                 break;
 
             case "pull-request":
                 ensureRepositoryReady();
                 if (parts.size() == 3 && parts.get(2).equals("--list")) {
-                    consoleView.print(remoteService.listPullRequests());
+                    consoleView.printSection("Pull Requests");
+                    consoleView.printPullRequests(remoteService.listPullRequests());
                 } else if (parts.size() == 4 && parts.get(2).equals("--reject")) {
                     int requestId = parsePullRequestId(parts.get(3));
                     remoteService.rejectPullRequest(requestId);
-                    consoleView.print("Pull request rejected successfully.");
+                    consoleView.printSuccess("Pull request rejected successfully.");
                 } else if (parts.size() == 4 && parts.get(2).equals("--accept")) {
                     int requestId = parsePullRequestId(parts.get(3));
                     remoteService.acceptPullRequest(requestId);
-                    consoleView.print("Pull request accepted successfully.");
+                    consoleView.printSuccess("Pull request accepted successfully.");
                 } else if (parts.size() == 6 && parts.get(4).equals("-m")) {
                     PullRequest request = remoteService.createPullRequest(parts.get(2), parts.get(3), parts.get(5));
-                    consoleView.print("Pull request created successfully. ID: " + request.getId());
+                    consoleView.printSuccess("Pull request created successfully. ID: " + request.getId());
                 } else {
                     throw new VcsException("Usage:\n" + "git pull-request <source> <target> -m \"<title>\"\n" + "git pull-request --list\n" + "git pull-request --reject <id>\n" + "git pull-request --accept <id>");
                 }
@@ -406,12 +413,12 @@ public class CLI {
                     throw new VcsException("Usage: git explain");
                 }
                 if (lastFailedCommand == null || lastErrorMessage == null) {
-                    consoleView.print("There is no failed command to explain.");
+                    consoleView.printWarning("There is no failed command to explain.");
                     break;
                 }
-                consoleView.print("Analyzing the last error with Groq...");
+                consoleView.printInfo("Analyzing the last error with Groq...");
                 String explanation = explainService.explain(lastFailedCommand, lastErrorMessage);
-                consoleView.print(explanation);
+                consoleView.printExplanation(explanation);
                 break;
 
             default:
@@ -435,24 +442,28 @@ public class CLI {
                 } else {
                     throw new VcsException("Usage: write [-a] <file> \"<text>\"");
                 }
-                consoleView.print("File written successfully.");
+                String writtenPath = parts.get(1).equals("-a")
+                        ? parts.get(2)
+                        : parts.get(1);
+
+                consoleView.printSuccess("File written successfully: " + writtenPath);
                 break;
 
             case "touch":
                 requireSize(parts, 2);
                 fileManagementService.touch(parts.get(1));
-                consoleView.print("File created successfully.");
+                consoleView.printSuccess("File created successfully: " + parts.get(1));
                 break;
 
             case "mkdir":
                 requireSize(parts, 2);
                 fileManagementService.mkdir(parts.get(1));
-                consoleView.print("Directory created successfully.");
+                consoleView.printSuccess("Directory created successfully: " + parts.get(1));
                 break;
 
             case "cat":
                 requireSize(parts, 2);
-                consoleView.print(fileManagementService.cat(parts.get(1)));
+                consoleView.printFileContent(parts.get(1), fileManagementService.cat(parts.get(1)));
                 break;
 
             case "cd":
@@ -465,7 +476,7 @@ public class CLI {
                     throw new VcsException("Usage: ls [directory]");
                 }
                 String lsPath = parts.size() == 2 ? parts.get(1) : null;
-                consoleView.print(fileManagementService.ls(lsPath));
+                consoleView.printDirectoryListing(fileManagementService.ls(lsPath));
                 break;
 
             case "rm":
@@ -476,7 +487,8 @@ public class CLI {
                 } else {
                     throw new VcsException("Usage: rm [-r] <path>");
                 }
-                consoleView.print("Removed successfully.");
+                String removedPath = parts.size() == 2 ? parts.get(1) : parts.get(2);
+                consoleView.printSuccess("Removed successfully: " + removedPath);
                 break;
 
             case "tree":
@@ -484,7 +496,7 @@ public class CLI {
                     throw new VcsException("Usage: tree [directory]");
                 }
                 String treePath = parts.size() == 2 ? parts.get(1) : null;
-                consoleView.print(fileManagementService.tree(treePath));
+                consoleView.printTree(fileManagementService.tree(treePath));
                 break;
 
             default:
@@ -493,14 +505,11 @@ public class CLI {
     }
     private void executeAutoCommit() {
 
-        consoleView.print("Generating commit message with Groq...");
+        consoleView.printInfo("Generating commit message with Groq...");
 
         String proposedMessage = autoCommitService.generateCommitMessage();
 
-        consoleView.print("");
-        consoleView.print("Suggested commit message:");
-        consoleView.print(proposedMessage);
-        consoleView.print("");
+        consoleView.printCommitMessage("Suggested Commit Message", proposedMessage);
 
         while (true) {
 
@@ -509,7 +518,7 @@ public class CLI {
             if (choice.equalsIgnoreCase("y")) {
                 Commit newCommit = commitService.commit(proposedMessage);
                 historyService.indexCommit(newCommit);
-                consoleView.print("Commit created successfully.");
+                consoleView.printSuccess("Commit created successfully.");
                 break;
 
             } else if (choice.equalsIgnoreCase("e")) {
@@ -517,44 +526,41 @@ public class CLI {
                 String editedMessage = consoleView.readInput("Enter your commit message: ");
 
                 if (editedMessage.isBlank()) {
-                    consoleView.print("Commit message cannot be empty.");
+                    consoleView.printWarning("Commit message cannot be empty.");
                     continue;
                 }
                 Commit newCommit = commitService.commit(editedMessage);
                 historyService.indexCommit(newCommit);
-                consoleView.print("Commit created successfully.");
+                consoleView.printSuccess("Commit created successfully.");
                 break;
 
             } else if (choice.equalsIgnoreCase("n")) {
-                consoleView.print("Auto commit cancelled.");
+                consoleView.printWarning("Auto commit cancelled.");
                 break;
 
             } else {
-                consoleView.print("Invalid choice. Enter y, e, or n.");
+                consoleView.printWarning("Invalid choice. Enter y, e, or n.");
             }
         }
     }
     private void executeVoiceCommit() {
 
-        consoleView.print("Starting voice commit...");
+        consoleView.printInfo("Starting voice commit...");
 
         String message = voiceCommitService.generateCommitMessage();
 
         if (message == null) {
-            consoleView.print("Voice commit cancelled.");
+            consoleView.printWarning("Voice commit cancelled.");
             return;
         }
 
-        consoleView.print("");
-        consoleView.print("Confirmed commit message:");
-        consoleView.print(message);
-        consoleView.print("");
+        consoleView.printCommitMessage("Confirmed Commit Message", message);
 
         Commit newCommit = commitService.commit(message);
 
         historyService.indexCommit(newCommit);
 
-        consoleView.print("Commit created successfully.");
+        consoleView.printSuccess("Commit created successfully.");
     }
     private void refreshServices() {
 
